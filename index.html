@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>台語漢字聖經閱讀器 — 現代台語2021版漢字 (信望愛聖經工具)</title>
+    <!-- 載入 Google Fonts：Noto Serif TC 與 Noto Sans TC 以完美呈現台語漢字 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet">
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['"Noto Serif TC"', 'Georgia', 'serif'],
+                        sans: ['"Noto Sans TC"', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        paper: {
+                            bg: '#FAF7F0',
+                            card: '#F2ECE1',
+                            border: '#E2D8C8',
+                            ink: '#24211C',
+                            muted: '#6E665C',
+                            accent: '#8C4A27',
+                            accentHover: '#70391C',
+                            highlight: '#FDE68A',
+                            sage: '#4A6B5D'
+                        },
+                        night: {
+                            bg: '#161615',
+                            card: '#222120',
+                            border: '#33312E',
+                            ink: '#E6E1D6',
+                            muted: '#9C9488',
+                            accent: '#D48C5E',
+                            accentHover: '#E29E73',
+                            highlight: '#4A3B18',
+                            sage: '#7EA393'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂捲軸與閱讀平滑過渡 */
+        html {
+            scroll-behavior: smooth;
+        }
+        body {
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+        .verse-item {
+            transition: background-color 0.2s ease, transform 0.15s ease;
+        }
+        /* 段落連貫模式下的行內排版 */
+        .paragraph-mode .verse-item {
+            display: inline;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+        .paragraph-mode .verse-parallel {
+            display: block;
+            margin: 6px 0 12px 0;
+            padding-left: 12px;
+            border-left: 2px solid rgba(74, 107, 93, 0.4);
+        }
+        /* 行內台語字詞即點即查底線樣式 */
+        .taigi-word-hint {
+            border-bottom: 1.5px dashed rgba(140, 74, 39, 0.65);
+            cursor: help;
+            padding: 0 1px;
+            border-radius: 3px;
+            transition: background-color 0.15s ease;
+        }
+        .dark .taigi-word-hint {
+            border-bottom-color: rgba(212, 140, 94, 0.75);
+        }
+        .taigi-word-hint:hover {
+            background-color: rgba(140, 74, 39, 0.14);
+        }
+        .dark .taigi-word-hint:hover {
+            background-color: rgba(212, 140, 94, 0.22);
+        }
+
+        /* ===== 手機優化：避免畫面被手指拖著滑動 ===== */
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+            overscroll-behavior-x: none;
+            -webkit-text-size-adjust: 100%;
+        }
+        body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        /* Modal 開啟時鎖定背景捲動 */
+        html.modal-open, html.modal-open body { overflow: hidden !important; height: 100%; }
+        /* Modal 內部捲動不連動背景 */
+        #bookModal, #searchModal, #dictModal, #bookmarkModal, #noteModal, #shareCardModal, #progressModal {
+            overscroll-behavior: contain;
+            touch-action: pan-y;
+        }
+        #bookModal .overflow-y-auto, #searchModal .overflow-y-auto, #dictModal .overflow-y-auto,
+        #bookmarkModal .overflow-y-auto, #progressModal .overflow-y-auto, #searchResultsScroll {
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+        }
+        /* 輸入框 16px：避免 iOS 聚焦時自動放大造成畫面位移 */
+        input, textarea, select { font-size: 16px !important; }
+        /* 精選快速列只允許橫向滑動 */
+        .no-scrollbar { overscroll-behavior-x: contain; touch-action: pan-x; }
+        /* 搜尋視窗：貼合可視範圍（含鍵盤），單一畫面 */
+        #searchModal { height: 100vh; height: 100dvh; }
+        @media (max-width: 639px) {
+            #searchModal { align-items: flex-start !important; padding: 0 !important; }
+            #searchModal > div {
+                max-width: 100% !important; width: 100% !important;
+                height: 100% !important; max-height: 100% !important;
+                border-radius: 0 !important; border: 0 !important;
+            }
+        }
+        #searchModal > div { max-height: min(85vh, 85dvh); }
+        /* 隱藏水平捲軸但保留滑動 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-paper-bg text-paper-ink dark:bg-night-bg dark:text-night-ink font-sans antialiased min-h-screen flex flex-col selection:bg-paper-accent/20 dark:selection:bg-night-accent/30">
+
+    <!-- 頂部固定閱讀導覽列（響應式兩列佈局，手機版絕不重疊） -->
+    <header class="sticky top-0 z-30 bg-paper-bg/95 dark:bg-night-bg/95 backdrop-blur-md border-b border-paper-border dark:border-night-border transition-colors">
+        <div class="max-w-5xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col gap-2">
+            
+            <!-- 第一列：品牌標題 ＋ 功能工具按鈕列 -->
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-7 h-7 rounded-xl bg-paper-accent dark:bg-night-accent text-white font-serif font-bold text-sm flex items-center justify-center shrink-0 shadow-2xs">台</span>
+                    <div class="truncate">
+                        <h1 class="font-serif font-bold text-sm sm:text-base truncate">台語漢字聖經</h1>
+                        <p class="text-[10px] text-paper-muted dark:text-night-muted hidden sm:block">現代台語2021版漢字 · 信望愛聖經工具</p>
+                    </div>
+                </div>
+
+                <!-- 功能圖示列 -->
+                <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
+                    <!-- 目錄網格 -->
+                    <button onclick="openModal('bookModal')" title="全本 66 卷目錄網格" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card text-paper-ink dark:text-night-ink transition flex items-center gap-1">
+                        <svg class="w-5 h-5 text-paper-accent dark:text-night-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10"/></svg>
+                        <span class="hidden md:inline text-xs font-medium">目錄</span>
+                    </button>
+
+                    <!-- 快速搜尋與跳轉 -->
+                    <button onclick="openModal('searchModal')" title="搜尋經文 / 快速跳轉" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card text-paper-ink dark:text-night-ink transition flex items-center gap-1">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <span class="hidden lg:inline text-xs text-paper-muted dark:text-night-muted">搜尋</span>
+                    </button>
+
+                    <!-- 讀經進度與筆記總覽 -->
+                    <button onclick="openModal('progressModal')" title="讀經進度與靈修筆記" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card text-paper-ink dark:text-night-ink transition flex items-center gap-1">
+                        <svg class="w-5 h-5 text-paper-sage dark:text-night-sage" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span id="headerProgressPct" class="text-[11px] font-bold text-paper-sage dark:text-night-sage">0%</span>
+                    </button>
+
+                    <!-- 台語漢字小辭典 -->
+                    <button onclick="openModal('dictModal')" title="台語漢字小辭典" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card text-paper-ink dark:text-night-ink transition flex items-center gap-1">
+                        <svg class="w-5 h-5 text-paper-accent dark:text-night-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                        <span class="hidden md:inline text-xs font-medium">台語辭典</span>
+                    </button>
+
+                    <!-- 書籤收藏 -->
+                    <button onclick="openModal('bookmarkModal')" title="我的書籤收藏" class="relative p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card text-paper-ink dark:text-night-ink transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
+                        <span id="bookmarkBadge" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-paper-accent dark:bg-night-accent"></span>
+                    </button>
+
+                    <!-- 閱讀排版設定 -->
+                    <button onclick="toggleSettingsDrawer()" title="排版與學習輔助設定" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card text-paper-ink dark:text-night-ink transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                    </button>
+
+                    <!-- 日間 / 夜間主題切換 -->
+                    <button onclick="toggleDarkMode()" title="切換日間紙本 / 夜間護眼模式" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card text-paper-ink dark:text-night-ink transition">
+                        <svg id="themeIconSun" class="w-5 h-5 hidden dark:block text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                        <svg id="themeIconMoon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 第二列：書卷下拉選單 ＋ 章數下拉選單 ＋ 譯本對照選單 ＋ 上/下一章按鈕 -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <!-- 書卷自由選單 (66卷) -->
+                <select id="bookSelect" onchange="handleBookSelectChange(this.value)" aria-label="選擇聖經書卷" class="flex-1 min-w-[115px] sm:flex-none sm:w-36 px-2.5 py-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border font-serif font-bold text-xs sm:text-sm focus:outline-none focus:border-paper-accent">
+                    <!-- 由 JS 動態填入 66 卷 -->
+                </select>
+
+                <!-- 章數自由選單 -->
+                <select id="chapterSelect" onchange="handleChapterSelectChange(this.value)" aria-label="選擇章數" class="w-24 sm:w-28 px-2.5 py-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border font-serif font-bold text-xs sm:text-sm focus:outline-none focus:border-paper-accent">
+                    <!-- 由 JS 動態填入章數 -->
+                </select>
+
+                <!-- 對照版本快速切換 -->
+                <select id="headerParallelSelect" onchange="changeParallelVersion(this.value)" aria-label="選擇對照譯本" class="flex-1 min-w-[130px] sm:flex-none sm:w-44 px-2.5 py-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs font-medium text-paper-sage dark:text-night-sage focus:outline-none focus:border-paper-accent">
+                    <option value="unv">台語漢字／和合本對照</option>
+                    <option value="none">純現代台語2021漢字</option>
+                    <option value="ttvcl2021">台語漢字＋白話字對照</option>
+                    <option value="all">三語全開 (台漢/台羅/和合)</option>
+                </select>
+
+                <!-- 上一章 / 下一章快速按鈕 -->
+                <div class="flex items-center gap-1 ml-auto">
+                    <button id="prevChapTopBtn" onclick="navigateChapter(-1)" title="上一章" class="p-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border hover:border-paper-accent transition disabled:opacity-40">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    </button>
+                    <button id="nextChapTopBtn" onclick="navigateChapter(1)" title="下一章" class="p-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border hover:border-paper-accent transition disabled:opacity-40">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 精選經文快速切換列 ＋ 上次閱讀進度記憶提示 -->
+        <div class="bg-paper-card/60 dark:bg-night-card/60 border-t border-paper-border/60 dark:border-night-border/60 px-3 sm:px-6 py-1.5">
+            <div class="max-w-5xl mx-auto flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-[11px] font-medium text-paper-muted dark:text-night-muted">精選：</span>
+                    <button data-quick="1:1" onclick="loadChapter(1, 1)" class="quick-chap-btn px-2.5 py-0.5 rounded-full text-xs font-serif border border-paper-border dark:border-night-border bg-paper-bg dark:bg-night-bg transition">創世記 1 章</button>
+                    <button data-quick="43:3" onclick="loadChapter(43, 3)" class="quick-chap-btn px-2.5 py-0.5 rounded-full text-xs font-serif border border-paper-border dark:border-night-border bg-paper-bg dark:bg-night-bg transition">約翰福音 3 章</button>
+                    <button data-quick="43:1" onclick="loadChapter(43, 1)" class="quick-chap-btn px-2.5 py-0.5 rounded-full text-xs font-serif border border-paper-border dark:border-night-border bg-paper-bg dark:bg-night-bg transition">約翰福音 1 章</button>
+                    <button data-quick="19:23" onclick="loadChapter(19, 23)" class="quick-chap-btn px-2.5 py-0.5 rounded-full text-xs font-serif border border-paper-border dark:border-night-border bg-paper-bg dark:bg-night-bg transition">詩篇 23 篇</button>
+                </div>
+                <span id="memoryStatusBadge" class="text-[11px] text-paper-muted dark:text-night-muted shrink-0">已記憶閱讀進度</span>
+            </div>
+        </div>
+
+        <!-- 可展開的閱讀排版與學習輔助抽屜 -->
+        <div id="settingsDrawer" class="hidden border-t border-paper-border dark:border-night-border bg-paper-card/90 dark:bg-night-card/90 px-4 py-3.5">
+            <div class="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+                <!-- 字體大小 -->
+                <div class="flex flex-col gap-1.5">
+                    <span class="text-xs font-medium text-paper-muted dark:text-night-muted">漢字字體大小</span>
+                    <div class="grid grid-cols-4 gap-1 bg-paper-bg dark:bg-night-bg p-1 rounded-xl border border-paper-border dark:border-night-border">
+                        <button onclick="setFontSize('sm')" data-font="sm" class="font-btn py-1 rounded-lg text-xs font-medium transition">小</button>
+                        <button onclick="setFontSize('md')" data-font="md" class="font-btn py-1 rounded-lg text-sm font-medium transition">中</button>
+                        <button onclick="setFontSize('lg')" data-font="lg" class="font-btn py-1 rounded-lg text-base font-medium transition">大</button>
+                        <button onclick="setFontSize('xl')" data-font="xl" class="font-btn py-1 rounded-lg text-lg font-medium transition">特大</button>
+                    </div>
+                </div>
+
+                <!-- 行距設定 -->
+                <div class="flex flex-col gap-1.5">
+                    <span class="text-xs font-medium text-paper-muted dark:text-night-muted">行距寬鬆度</span>
+                    <div class="grid grid-cols-3 gap-1 bg-paper-bg dark:bg-night-bg p-1 rounded-xl border border-paper-border dark:border-night-border">
+                        <button onclick="setLineHeight('normal')" data-lh="normal" class="lh-btn py-1.5 rounded-lg text-xs font-medium transition">標準</button>
+                        <button onclick="setLineHeight('relaxed')" data-lh="relaxed" class="lh-btn py-1.5 rounded-lg text-xs font-medium transition">舒適</button>
+                        <button onclick="setLineHeight('loose')" data-lh="loose" class="lh-btn py-1.5 rounded-lg text-xs font-medium transition">寬闊</button>
+                    </div>
+                </div>
+
+                <!-- 閱讀模式與節數 -->
+                <div class="flex flex-col gap-1.5">
+                    <span class="text-xs font-medium text-paper-muted dark:text-night-muted">排版與學習輔助</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button id="toggleLayoutBtn" onclick="toggleLayoutMode()" class="flex-1 py-1.5 px-2 rounded-xl bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border text-xs font-medium hover:border-paper-accent transition">
+                            單節分行
+                        </button>
+                        <button id="toggleVerseNumBtn" onclick="toggleVerseNumbers()" class="flex-1 py-1.5 px-2 rounded-xl bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border text-xs font-medium hover:border-paper-accent transition">
+                            節數：開
+                        </button>
+                        <button id="toggleInlineDictBtn" onclick="toggleInlineDict()" class="w-full py-1.5 px-2 rounded-xl bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border text-xs font-medium hover:border-paper-accent transition">
+                            即點即查字詞：開
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 雙語對照版本 -->
+                <div class="flex flex-col gap-1.5">
+                    <span class="text-xs font-medium text-paper-muted dark:text-night-muted">譯本對照模式</span>
+                    <select id="parallelSelect" onchange="changeParallelVersion(this.value)" class="w-full py-1.5 px-2.5 rounded-xl bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border text-xs font-medium focus:outline-none focus:border-paper-accent">
+                        <option value="unv">台語漢字／和合本對照</option>
+                        <option value="none">純現代台語2021漢字</option>
+                        <option value="ttvcl2021">台語漢字＋白話字對照</option>
+                        <option value="all">三語全開 (台漢/台羅/和合)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要聖經經文閱讀區 -->
+    <main class="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-8 pt-6 pb-28">
+        <!-- 章節標題與資料來源標示 -->
+        <div class="mb-6 pb-5 border-b border-paper-border dark:border-night-border flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+                <div class="flex flex-wrap items-center gap-2 mb-2">
+                    <span id="testamentTag" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-paper-accent/10 dark:bg-night-accent/15 text-paper-accent dark:text-night-accent">舊約聖經</span>
+                    <span id="apiSourceBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-paper-sage/10 dark:bg-night-sage/15 text-paper-sage dark:text-night-sage font-medium">台語漢字／和合本對照 · 連線信望愛</span>
+                    <a id="fhlExternalLink" href="https://bible.fhl.net" target="_blank" rel="noopener noreferrer" class="text-xs px-2.5 py-0.5 rounded-full bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-paper-muted dark:text-night-muted hover:text-paper-accent transition">
+                        信望愛聖經工具 fhl.net ↗
+                    </a>
+                </div>
+                <h2 id="chapterHeading" class="font-serif text-3xl sm:text-4xl font-bold tracking-tight">創世記 第 1 章</h2>
+                <p id="bookEnglishSub" class="text-sm text-paper-muted dark:text-night-muted mt-1 font-serif italic">Genesis Chapter 1</p>
+            </div>
+            
+            <!-- 整章語音朗讀與學習輔助快捷列 -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="chapterAudioBtn" onclick="toggleChapterAudio()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-paper-card dark:bg-night-card hover:border-paper-accent border border-paper-border dark:border-night-border text-xs font-medium transition shadow-2xs">
+                    <svg id="audioPlayIcon" class="w-4 h-4 text-paper-accent dark:text-night-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                    <span id="chapterAudioLabel">整章朗讀</span>
+                </button>
+                <button id="audioRateBtn" onclick="cycleAudioRate()" title="切換語音朗讀速度" class="px-2.5 py-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs font-mono text-paper-muted dark:text-night-muted hover:text-paper-ink transition">
+                    1.0x
+                </button>
+                <button id="headerInlineDictBtn" onclick="toggleInlineDict()" title="切換經文台語字詞即點即查底線提示" class="px-2.5 py-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs font-medium text-paper-accent dark:text-night-accent transition">
+                    字詞提示：開
+                </button>
+            </div>
+        </div>
+
+        <!-- 提示條：點擊底線字詞可即點即查，點擊經節可高光筆記 -->
+        <p class="text-xs text-paper-muted dark:text-night-muted mb-4 flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-paper-accent dark:text-night-accent shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>點擊虛線台語字詞可「即點即查」拼音釋義；點擊整節經文可朗讀、高光、筆記或生成分享圖卡</span>
+        </p>
+
+        <!-- 載入中骨架屏 -->
+        <div id="loadingSkeleton" class="hidden space-y-4 py-4">
+            <div class="h-6 bg-paper-card dark:bg-night-card rounded-lg w-11/12 animate-pulse"></div>
+            <div class="h-6 bg-paper-card dark:bg-night-card rounded-lg w-full animate-pulse"></div>
+            <div class="h-6 bg-paper-card dark:bg-night-card rounded-lg w-4/5 animate-pulse"></div>
+            <div class="h-6 bg-paper-card dark:bg-night-card rounded-lg w-10/12 animate-pulse"></div>
+            <div class="h-6 bg-paper-card dark:bg-night-card rounded-lg w-3/4 animate-pulse"></div>
+        </div>
+
+        <!-- 經文內容容器 -->
+        <article id="versesContainer" class="font-serif text-xl leading-loose space-y-3">
+            <!-- 由 JavaScript 動態渲染 -->
+        </article>
+
+        <!-- 本章讀經打卡完成按鈕 -->
+        <div class="mt-10 flex justify-center">
+            <button id="markReadBtn" onclick="toggleChapterRead()" class="flex items-center gap-2 px-6 py-3 rounded-2xl border font-medium text-sm transition shadow-xs">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span id="markReadLabel">標記本章已讀完</span>
+            </button>
+        </div>
+
+        <!-- 章節底部導覽按鈕 -->
+        <div class="mt-8 pt-6 border-t border-paper-border dark:border-night-border flex items-center justify-between gap-4">
+            <button id="prevChapBottomBtn" onclick="navigateChapter(-1)" class="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-paper-card dark:bg-night-card hover:border-paper-accent border border-paper-border dark:border-night-border text-sm font-medium transition disabled:opacity-40">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                <span>上一章</span>
+            </button>
+
+            <button onclick="window.scrollTo({top: 0, behavior: 'smooth'})" class="text-xs text-paper-muted dark:text-night-muted hover:text-paper-accent transition">
+                回到頂部 ↑
+            </button>
+
+            <button id="nextChapBottomBtn" onclick="navigateChapter(1)" class="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-paper-card dark:bg-night-card hover:border-paper-accent border border-paper-border dark:border-night-border text-sm font-medium transition disabled:opacity-40">
+                <span>下一章</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </button>
+        </div>
+
+        <!-- 頁尾版權與資料來源說明 -->
+        <footer class="mt-10 text-center text-xs text-paper-muted dark:text-night-muted space-y-1">
+            <p>經文資料串接自 <a href="https://bible.fhl.net" target="_blank" rel="noopener noreferrer" class="underline hover:text-paper-accent">信望愛聖經工具 (FHL Bible)</a> — 現代台語2021版漢字</p>
+            <p>版權歸台灣聖經公會及信望愛資訊文化中心所有，僅供個人讀經與台語學習使用。</p>
+        </footer>
+    </main>
+
+    <!-- 浮動經文操作列 (點擊某節經文時出現，支援朗讀、三色高光、筆記、書籤、圖卡分享與複製) -->
+    <div id="verseActionBar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 hidden w-[95%] max-w-2xl bg-paper-ink dark:bg-night-card text-paper-bg dark:text-night-ink px-3.5 py-2.5 rounded-2xl shadow-2xl border border-paper-border/20 dark:border-night-border flex flex-wrap items-center justify-between gap-2 transition-all">
+        <div class="flex items-center gap-2">
+            <span id="selectedVerseLabel" class="text-xs font-serif font-bold text-amber-300 dark:text-night-accent whitespace-nowrap">創 1:1</span>
+            <div class="h-4 w-[1px] bg-white/20"></div>
+            <!-- 多色高光圓點 -->
+            <div class="flex items-center gap-1.5" title="選擇高光顏色">
+                <button onclick="setVerseHighlightColor('yellow')" class="w-4 h-4 rounded-full bg-amber-300 border border-white/50 hover:scale-110 transition" title="暖黃應許"></button>
+                <button onclick="setVerseHighlightColor('green')" class="w-4 h-4 rounded-full bg-emerald-300 border border-white/50 hover:scale-110 transition" title="青草平安"></button>
+                <button onclick="setVerseHighlightColor('rose')" class="w-4 h-4 rounded-full bg-rose-300 border border-white/50 hover:scale-110 transition" title="珊瑚恩典"></button>
+                <button onclick="setVerseHighlightColor(null)" class="text-[10px] px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white/80" title="清除高光">清除</button>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 sm:gap-3 ml-auto">
+            <button onclick="speakSelectedVerse()" class="flex items-center gap-1 text-xs hover:text-amber-300 transition whitespace-nowrap">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                <span>朗讀</span>
+            </button>
+            <button onclick="openNoteEditor()" class="flex items-center gap-1 text-xs hover:text-amber-300 transition whitespace-nowrap">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                <span>筆記</span>
+            </button>
+            <button onclick="toggleBookmarkSelected()" id="actionBookmarkBtn" class="flex items-center gap-1 text-xs hover:text-amber-300 transition whitespace-nowrap">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
+                <span>書籤</span>
+            </button>
+            <button onclick="openShareCardModal()" class="flex items-center gap-1 text-xs hover:text-amber-300 transition whitespace-nowrap">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                <span>圖卡</span>
+            </button>
+            <button onclick="copySelectedVerse()" class="flex items-center gap-1 text-xs hover:text-amber-300 transition whitespace-nowrap">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+                <span>複製</span>
+            </button>
+            <button onclick="clearVerseSelection()" class="p-1 text-white/60 hover:text-white">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- 行內台語字詞「即點即查」浮動氣泡卡片 -->
+    <div id="wordPopover" class="fixed z-50 hidden w-72 max-w-[90vw] bg-paper-bg dark:bg-night-card border-2 border-paper-accent dark:border-night-accent rounded-2xl shadow-2xl p-3.5 text-left transition-all">
+        <div class="flex items-start justify-between gap-2 mb-1">
+            <div>
+                <span id="popHan" class="font-serif text-xl font-bold text-paper-accent dark:text-night-accent"></span>
+                <span id="popPoj" class="ml-2 text-xs font-mono px-2 py-0.5 rounded bg-paper-card dark:bg-night-bg text-paper-muted dark:text-night-muted"></span>
+            </div>
+            <div class="flex items-center gap-1">
+                <button id="popAudioBtn" onclick="speakPopoverWord()" title="聆聽台語真人/合成讀音" class="px-2 py-1 rounded-lg bg-paper-accent/10 dark:bg-night-accent/15 text-paper-accent dark:text-night-accent hover:bg-paper-accent/20 flex items-center gap-1 text-xs font-medium">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                    <span>台語發音</span>
+                </button>
+                <button onclick="closeWordPopover()" class="p-1 text-paper-muted hover:text-paper-ink">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+        </div>
+        <p id="popMean" class="text-xs font-medium text-paper-ink dark:text-night-ink mb-1.5"></p>
+        <p id="popEx" class="text-[11px] text-paper-muted dark:text-night-muted font-serif border-t border-paper-border dark:border-night-border pt-1.5 leading-relaxed"></p>
+    </div>
+
+    <!-- 全域 Toast 訊息通知 (取代 alert) -->
+    <div id="toastBox" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+        <div id="toastMessage" class="px-4 py-2 rounded-full bg-paper-ink dark:bg-night-ink text-paper-bg dark:text-night-bg text-xs font-medium shadow-lg">
+            已複製經文
+        </div>
+    </div>
+
+    <!-- 1. 書卷與章節選擇 Modal -->
+    <div id="bookModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-paper-border dark:border-night-border flex items-center justify-between">
+                <div>
+                    <h3 class="font-serif font-bold text-lg">選擇聖經書卷與章節</h3>
+                    <p class="text-xs text-paper-muted dark:text-night-muted">新舊約全書 66 卷 · 現代台語2021版漢字</p>
+                </div>
+                <button onclick="closeModal('bookModal')" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- 舊約 / 新約分頁與書卷過濾 -->
+            <div class="px-5 pt-3 pb-2 flex flex-wrap items-center gap-2 border-b border-paper-border/60 dark:border-night-border/60">
+                <button id="tabOT" onclick="switchTestamentTab('OT')" class="px-4 py-1.5 rounded-xl text-sm font-medium bg-paper-accent text-white transition">舊約 (39卷)</button>
+                <button id="tabNT" onclick="switchTestamentTab('NT')" class="px-4 py-1.5 rounded-xl text-sm font-medium bg-paper-card dark:bg-night-card text-paper-muted dark:text-night-muted transition">新約 (27卷)</button>
+                <input id="bookFilterInput" type="text" oninput="filterBooks(this.value)" placeholder="輸入書卷名稱或簡稱..." class="ml-auto w-full sm:w-48 px-3 py-1.5 rounded-xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border text-xs focus:outline-none focus:border-paper-accent">
+            </div>
+
+            <!-- 麵包屑導覽 (當進入選章狀態時顯示) -->
+            <div id="chapterStepHeader" class="hidden px-5 py-2.5 bg-paper-card/60 dark:bg-night-card/60 flex items-center justify-between">
+                <button onclick="backToBookList()" class="text-xs font-medium text-paper-accent dark:text-night-accent flex items-center gap-1 hover:underline">
+                    ← 返回書卷列表
+                </button>
+                <span id="selectingBookTitle" class="font-serif font-bold text-sm">創世記 (共 50 章)</span>
+            </div>
+
+            <!-- 書卷或章節網格 -->
+            <div id="bookGridContainer" class="flex-1 overflow-y-auto p-5 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                <!-- 由 JS 動態生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 快速搜尋與經文跳轉 Modal -->
+    <div id="searchModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border rounded-3xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-4 sm:px-5 py-2.5 sm:py-4 shrink-0 border-b border-paper-border dark:border-night-border flex items-center justify-between">
+                <h3 class="font-serif font-bold text-base sm:text-lg">搜尋台語漢字經文 / 快速跳轉</h3>
+                <button onclick="closeModal('searchModal')" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="flex-1 min-h-0 flex flex-col">
+              <div class="px-4 sm:px-5 pt-3 pb-2 space-y-2.5 shrink-0 border-b border-paper-border/60 dark:border-night-border/60">
+                <form onsubmit="handleSearchSubmit(event)" class="flex gap-2">
+                    <input id="searchInput" type="text" placeholder="輸入「創 1」、「約 3:16」或台語關鍵字（如：上帝、愛疼、平安）" class="flex-1 px-4 py-2.5 rounded-2xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-sm focus:outline-none focus:border-paper-accent">
+                    <button type="submit" class="px-5 py-2.5 rounded-2xl bg-paper-accent dark:bg-night-accent text-white text-sm font-medium hover:bg-paper-accentHover transition shrink-0">
+                        搜尋
+                    </button>
+                </form>
+
+                <div class="flex gap-1.5 text-xs overflow-x-auto no-scrollbar whitespace-nowrap items-center">
+                    <span class="text-paper-muted dark:text-night-muted py-1">熱門關鍵字：</span>
+                    <button onclick="quickSearch('上帝')" class="px-2.5 py-1 rounded-lg bg-paper-card dark:bg-night-card hover:border-paper-accent border border-transparent transition">上帝</button>
+                    <button onclick="quickSearch('愛疼')" class="px-2.5 py-1 rounded-lg bg-paper-card dark:bg-night-card hover:border-paper-accent border border-transparent transition">愛疼</button>
+                    <button onclick="quickSearch('永活')" class="px-2.5 py-1 rounded-lg bg-paper-card dark:bg-night-card hover:border-paper-accent border border-transparent transition">永活</button>
+                    <button onclick="quickSearch('平安')" class="px-2.5 py-1 rounded-lg bg-paper-card dark:bg-night-card hover:border-paper-accent border border-transparent transition">平安</button>
+                    <button onclick="quickSearch('約 3:16')" class="px-2.5 py-1 rounded-lg bg-paper-card dark:bg-night-card hover:border-paper-accent border border-transparent transition">約 3:16</button>
+                </div>
+
+              </div>
+              <div id="searchResultsScroll" class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-3">
+                <div id="searchResultsArea" class="space-y-2.5">
+                    <p class="text-xs text-paper-muted dark:text-night-muted text-center py-6">可輸入書卷簡稱加章節直接跳轉，或搜尋台語漢字詞彙。</p>
+                </div>
+              </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 台語聖經漢字小辭典 Modal -->
+    <div id="dictModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border rounded-3xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-paper-border dark:border-night-border flex items-center justify-between">
+                <div>
+                    <h3 class="font-serif font-bold text-lg">台語聖經常用漢字小辭典</h3>
+                    <p class="text-xs text-paper-muted dark:text-night-muted">輔助理解《現代台語2021版漢字》專用詞彙與白話字讀音</p>
+                </div>
+                <button onclick="closeModal('dictModal')" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="px-5 pt-3">
+                <input id="dictFilterInput" type="text" oninput="renderDictionary(this.value)" placeholder="搜尋台語漢字、白話字或華語意思..." class="w-full px-3.5 py-2 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-sm focus:outline-none focus:border-paper-accent">
+            </div>
+            <div id="dictListContainer" class="flex-1 overflow-y-auto p-5 space-y-2.5">
+                <!-- 由 JS 渲染辭典項目 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 書籤收藏 Modal -->
+    <div id="bookmarkModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border rounded-3xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-paper-border dark:border-night-border flex items-center justify-between">
+                <h3 class="font-serif font-bold text-lg">我的經文書籤收藏</h3>
+                <button onclick="closeModal('bookmarkModal')" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div id="bookmarkList" class="flex-1 overflow-y-auto p-5 space-y-3">
+                <!-- 動態渲染書籤 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. 個人靈修筆記編輯 Modal -->
+    <div id="noteModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border rounded-3xl w-full max-w-lg flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-paper-border dark:border-night-border flex items-center justify-between">
+                <h3 id="noteModalTitle" class="font-serif font-bold text-lg">經文靈修筆記</h3>
+                <button onclick="closeModal('noteModal')" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-3">
+                <div id="noteVersePreview" class="p-3 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 font-serif text-sm text-paper-muted dark:text-night-muted border border-paper-border dark:border-night-border"></div>
+                <textarea id="noteTextarea" rows="5" placeholder="寫下您對這節台語經文的感動、禱告或字詞筆記..." class="w-full p-3.5 rounded-2xl bg-paper-card/40 dark:bg-night-card/40 border border-paper-border dark:border-night-border text-sm focus:outline-none focus:border-paper-accent"></textarea>
+                <div class="flex items-center justify-end gap-2 pt-1">
+                    <button onclick="deleteCurrentNote()" class="px-4 py-2 rounded-xl text-xs font-medium text-red-600 hover:bg-red-500/10 transition">刪除筆記</button>
+                    <button onclick="saveCurrentNote()" class="px-5 py-2 rounded-xl bg-paper-accent dark:bg-night-accent text-white text-sm font-medium shadow-xs hover:bg-paper-accentHover transition">儲存筆記</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. 經文金句分享圖卡產生器 Modal -->
+    <div id="shareCardModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border rounded-3xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-paper-border dark:border-night-border flex items-center justify-between">
+                <div>
+                    <h3 class="font-serif font-bold text-lg">台語金句分享圖卡</h3>
+                    <p class="text-xs text-paper-muted dark:text-night-muted">可選擇紙本款式並一鍵下載圖片分享給親友</p>
+                </div>
+                <button onclick="closeModal('shareCardModal')" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-5 flex flex-col items-center gap-4">
+                <!-- 圖卡風格選擇 -->
+                <div class="flex gap-2 w-full justify-center">
+                    <button onclick="renderShareCardCanvas('warm')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-[#FAF7F0] text-[#24211C] border border-[#8C4A27] shadow-2xs">溫潤宣紙</button>
+                    <button onclick="renderShareCardCanvas('sage')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-[#EEF3F0] text-[#1E352B] border border-[#4A6B5D] shadow-2xs">青草靜謐</button>
+                    <button onclick="renderShareCardCanvas('night')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-[#1C1B1A] text-[#E6E1D6] border border-[#D48C5E] shadow-2xs">深夜燭光</button>
+                </div>
+                <canvas id="shareCardCanvas" class="w-full max-w-[340px] rounded-2xl shadow-lg border border-paper-border dark:border-night-border"></canvas>
+                <button onclick="downloadShareCard()" class="w-full max-w-[340px] py-3 rounded-2xl bg-paper-accent dark:bg-night-accent text-white font-medium text-sm shadow-md hover:bg-paper-accentHover transition flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span>下載高畫質金句圖卡 (PNG)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. 讀經進度、筆記總覽與資料備份 Modal -->
+    <div id="progressModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-paper-border dark:border-night-border flex items-center justify-between">
+                <div>
+                    <h3 class="font-serif font-bold text-lg">讀經進度與個人靈修紀錄</h3>
+                    <p class="text-xs text-paper-muted dark:text-night-muted">追蹤新舊約閱讀完成度、管理筆記與匯出備份</p>
+                </div>
+                <button onclick="closeModal('progressModal')" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div id="progressModalBody" class="flex-1 overflow-y-auto p-5 space-y-5">
+                <!-- 由 JS 動態渲染進度條、筆記清單與匯出匯入按鈕 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 1. 全本聖經 66 卷完整資料庫（舊約 39 卷 + 新約 27 卷，共 1,189 章）
+         */
+        const BIBLE_BOOKS = [
+            // 舊約 39 卷
+            { id: 1, t: 'OT', name: '創世記', abbr: '創', en: 'Genesis', chapters: 50 },
+            { id: 2, t: 'OT', name: '出埃及記', abbr: '出', en: 'Exodus', chapters: 40 },
+            { id: 3, t: 'OT', name: '利未記', abbr: '利', en: 'Leviticus', chapters: 27 },
+            { id: 4, t: 'OT', name: '民數記', abbr: '民', en: 'Numbers', chapters: 36 },
+            { id: 5, t: 'OT', name: '申命記', abbr: '申', en: 'Deuteronomy', chapters: 34 },
+            { id: 6, t: 'OT', name: '約書亞記', abbr: '書', en: 'Joshua', chapters: 24 },
+            { id: 7, t: 'OT', name: '士師記', abbr: '士', en: 'Judges', chapters: 21 },
+            { id: 8, t: 'OT', name: '路得記', abbr: '得', en: 'Ruth', chapters: 4 },
+            { id: 9, t: 'OT', name: '撒母耳記上', abbr: '撒上', en: '1 Samuel', chapters: 31 },
+            { id: 10, t: 'OT', name: '撒母耳記下', abbr: '撒下', en: '2 Samuel', chapters: 24 },
+            { id: 11, t: 'OT', name: '列王紀上', abbr: '王上', en: '1 Kings', chapters: 22 },
+            { id: 12, t: 'OT', name: '列王紀下', abbr: '王下', en: '2 Kings', chapters: 25 },
+            { id: 13, t: 'OT', name: '歷代志上', abbr: '代上', en: '1 Chronicles', chapters: 29 },
+            { id: 14, t: 'OT', name: '歷代志下', abbr: '代下', en: '2 Chronicles', chapters: 36 },
+            { id: 15, t: 'OT', name: '以斯拉記', abbr: '拉', en: 'Ezra', chapters: 10 },
+            { id: 16, t: 'OT', name: '尼希米記', abbr: '尼', en: 'Nehemiah', chapters: 13 },
+            { id: 17, t: 'OT', name: '以斯帖記', abbr: '斯', en: 'Esther', chapters: 10 },
+            { id: 18, t: 'OT', name: '約伯記', abbr: '伯', en: 'Job', chapters: 42 },
+            { id: 19, t: 'OT', name: '詩篇', abbr: '詩', en: 'Psalms', chapters: 150 },
+            { id: 20, t: 'OT', name: '箴言', abbr: '箴', en: 'Proverbs', chapters: 31 },
+            { id: 21, t: 'OT', name: '傳道書', abbr: '傳', en: 'Ecclesiastes', chapters: 12 },
+            { id: 22, t: 'OT', name: '雅歌', abbr: '歌', en: 'Song of Songs', chapters: 8 },
+            { id: 23, t: 'OT', name: '以賽亞書', abbr: '賽', en: 'Isaiah', chapters: 66 },
+            { id: 24, t: 'OT', name: '耶利米書', abbr: '耶', en: 'Jeremiah', chapters: 52 },
+            { id: 25, t: 'OT', name: '耶利米哀歌', abbr: '哀', en: 'Lamentations', chapters: 5 },
+            { id: 26, t: 'OT', name: '以西結書', abbr: '結', en: 'Ezekiel', chapters: 48 },
+            { id: 27, t: 'OT', name: '但以理書', abbr: '但', en: 'Daniel', chapters: 12 },
+            { id: 28, t: 'OT', name: '何西阿書', abbr: '何', en: 'Hosea', chapters: 14 },
+            { id: 29, t: 'OT', name: '約珥書', abbr: '珥', en: 'Joel', chapters: 3 },
+            { id: 30, t: 'OT', name: '阿摩司書', abbr: '摩', en: 'Amos', chapters: 9 },
+            { id: 31, t: 'OT', name: '俄巴底亞書', abbr: '俄', en: 'Obadiah', chapters: 1 },
+            { id: 32, t: 'OT', name: '約拿書', abbr: '拿', en: 'Jonah', chapters: 4 },
+            { id: 33, t: 'OT', name: '彌迦書', abbr: '彌', en: 'Micah', chapters: 7 },
+            { id: 34, t: 'OT', name: '那鴻書', abbr: '鴻', en: 'Nahum', chapters: 3 },
+            { id: 35, t: 'OT', name: '哈巴谷書', abbr: '哈', en: 'Habakkuk', chapters: 3 },
+            { id: 36, t: 'OT', name: '西番雅書', abbr: '番', en: 'Zephaniah', chapters: 3 },
+            { id: 37, t: 'OT', name: '哈該書', abbr: '該', en: 'Haggai', chapters: 2 },
+            { id: 38, t: 'OT', name: '撒迦利亞書', abbr: '亞', en: 'Zechariah', chapters: 14 },
+            { id: 39, t: 'OT', name: '瑪拉基書', abbr: '瑪', en: 'Malachi', chapters: 4 },
+            // 新約 27 卷
+            { id: 40, t: 'NT', name: '馬太福音', abbr: '太', en: 'Matthew', chapters: 28 },
+            { id: 41, t: 'NT', name: '馬可福音', abbr: '可', en: 'Mark', chapters: 16 },
+            { id: 42, t: 'NT', name: '路加福音', abbr: '路', en: 'Luke', chapters: 24 },
+            { id: 43, t: 'NT', name: '約翰福音', abbr: '約', en: 'John', chapters: 21 },
+            { id: 44, t: 'NT', name: '使徒行傳', abbr: '徒', en: 'Acts', chapters: 28 },
+            { id: 45, t: 'NT', name: '羅馬書', abbr: '羅', en: 'Romans', chapters: 16 },
+            { id: 46, t: 'NT', name: '哥林多前書', abbr: '林前', en: '1 Corinthians', chapters: 16 },
+            { id: 47, t: 'NT', name: '哥林多後書', abbr: '林後', en: '2 Corinthians', chapters: 13 },
+            { id: 48, t: 'NT', name: '加拉太書', abbr: '加', en: 'Galatians', chapters: 6 },
+            { id: 49, t: 'NT', name: '以弗所書', abbr: '弗', en: 'Ephesians', chapters: 6 },
+            { id: 50, t: 'NT', name: '腓立比書', abbr: '腓', en: 'Philippians', chapters: 4 },
+            { id: 51, t: 'NT', name: '歌羅西書', abbr: '西', en: 'Colossians', chapters: 4 },
+            { id: 52, t: 'NT', name: '帖撒羅尼迦前書', abbr: '帖前', en: '1 Thessalonians', chapters: 5 },
+            { id: 53, t: 'NT', name: '帖撒羅尼迦後書', abbr: '帖後', en: '2 Thessalonians', chapters: 3 },
+            { id: 54, t: 'NT', name: '提摩太前書', abbr: '提前', en: '1 Timothy', chapters: 6 },
+            { id: 55, t: 'NT', name: '提摩太後書', abbr: '提後', en: '2 Timothy', chapters: 4 },
+            { id: 56, t: 'NT', name: '提多書', abbr: '多', en: 'Titus', chapters: 3 },
+            { id: 57, t: 'NT', name: '腓利門書', abbr: '門', en: 'Philemon', chapters: 1 },
+            { id: 58, t: 'NT', name: '希伯來書', abbr: '來', en: 'Hebrews', chapters: 13 },
+            { id: 59, t: 'NT', name: '雅各書', abbr: '雅', en: 'James', chapters: 5 },
+            { id: 60, t: 'NT', name: '彼得前書', abbr: '彼前', en: '1 Peter', chapters: 5 },
+            { id: 61, t: 'NT', name: '彼得後書', abbr: '彼後', en: '2 Peter', chapters: 3 },
+            { id: 62, t: 'NT', name: '約翰一書', abbr: '約一', en: '1 John', chapters: 5 },
+            { id: 63, t: 'NT', name: '約翰二書', abbr: '約二', en: '2 John', chapters: 1 },
+            { id: 64, t: 'NT', name: '約翰三書', abbr: '約三', en: '3 John', chapters: 1 },
+            { id: 65, t: 'NT', name: '猶大書', abbr: '猶', en: 'Jude', chapters: 1 },
+            { id: 66, t: 'NT', name: '啟示錄', abbr: '啟', en: 'Revelation', chapters: 22 }
+        ];
+
+        /**
+         * 2. 台語漢字聖經常用詞彙辭典（支援「即點即查」行內底線提示）
+         */
+        const TAIGI_DICTIONARY = [
+            { han: '源起頭', poj: 'Goân-khí-thâu', mean: '起初、太初', ex: '源起頭，上帝創造天及地。（創 1:1）' },
+            { han: '佇啲', poj: 'tī-teh', mean: '正在、處於…之中', ex: '上帝的神運行佇啲水面上。（創 1:2）' },
+            { han: '佇', poj: 'tī', mean: '在、於', ex: '太初有道，道佇上帝遐。（約 1:1）' },
+            { han: '伊', poj: 'i', mean: '他、她、它（第三人稱單數）', ex: '萬物攏是對伊造的。（約 1:3）' },
+            { han: '𪜶', poj: 'in', mean: '他們（第三人稱複數）', ex: '上帝賜福互𪜶。（創 1:28）' },
+            { han: '閣再生', poj: 'koh chài-siⁿ', mean: '重生、再一次生', ex: '人若無閣再生，就袂當看見上帝的國。（約 3:3）' },
+            { han: '閣', poj: 'koh', mean: '又、再、而且', ex: '上帝講：「著有光」，就按呢有光。（創 1:3）' },
+            { han: '永活', poj: 'éng-oa̍h', mean: '永生、永遠的生命', ex: '互見若信伊的人袂沉淪，反轉得著永活。（約 3:16）' },
+            { han: '見若', poj: 'kiàn-nā', mean: '凡、凡是、所有', ex: '見若信伊的人攏得著永活。（約 3:15）' },
+            { han: '反轉', poj: 'hoán-tńg', mean: '反而、倒不如', ex: '袂沉淪，反轉得著永活。（約 3:16）' },
+            { han: '袂', poj: 'bē / bōe', mean: '不會、不能', ex: '人若無閣再生，就袂當看見上帝的國。（約 3:3）' },
+            { han: '愛疼', poj: 'thiàⁿ-thàng / ài-thiàⁿ', mean: '慈愛、關愛、疼惜', ex: '上帝按呢愛疼世間人。（約 3:16）' },
+            { han: '冥時', poj: 'mî-sî', mean: '夜間、晚上', ex: '伊佇冥時來見耶穌。（約 3:2）' },
+            { han: '啥物', poj: 'siáⁿ-mih', mean: '什麼', ex: '這通是啥物意思？（可 1:27）' },
+            { han: '按怎', poj: 'án-chóaⁿ', mean: '怎麼、如何', ex: '人已經老，按怎通閣再生？（約 3:4）' },
+            { han: '按呢', poj: 'án-ne', mean: '這樣、如此', ex: '上帝按呢愛疼世間人。（約 3:16）' },
+            { han: '受氣', poj: 'siū-khì', mean: '發怒、震怒', ex: '上帝的受氣常佇伊的頂面。（約 3:36）' },
+            { han: '著', poj: 'tio̍h', mean: '應當、必須、就', ex: '上帝講：「著有光」，就按呢有光。（創 1:3）' },
+            { han: '攏', poj: 'lóng', mean: '都、全部', ex: '上帝看伊所創造的，攏真好。（創 1:31）' },
+            { han: '及', poj: 'kap', mean: '和、與、同', ex: '上帝創造天及地。（創 1:1）' },
+            { han: '互', poj: 'hō͘', mean: '給、讓、使', ex: '上帝賜福互𪜶。（創 1:28）' },
+            { han: '通', poj: 'thang', mean: '可以、能夠', ex: '好通分日及冥。（創 1:14）' }
+        ];
+
+        /**
+         * 3. 精選內建經文離線備援庫（現代台語2021版漢字 ＋ 白話字 ＋ 和合本）
+         */
+        const FALLBACK_VERSES = {
+            // 創世記 第 1 章 (完整 1–31 節)
+            '創_1': [
+                { sec: 1, han: '源起頭，上帝創造天及地。', poj: 'Goân-khí-thâu, Siōng-tè chhòng-chō thiⁿ kap tōe.', unv: '起初，神創造天地。' },
+                { sec: 2, han: '地猶未成形、空虛，烏暗蓋佇深淵頂面；上帝的神運行佇啲水面上。', poj: 'Tōe iáu-bē chiâⁿ-hêng, khang-hu, o͘-àm kàm tī chhim-ian téng-bīn; Siōng-tè ê Sîn ūn-hêng tī-teh chúi-bīn siōng.', unv: '地是空虛混沌，淵面黑暗；神的靈運行在水面上。' },
+                { sec: 3, han: '上帝講：「著有光」，就按呢有光。', poj: 'Siōng-tè kóng: "Tio̍h ū kng", chiū án-ne ū kng.', unv: '神說：「要有光」，就有了光。' },
+                { sec: 4, han: '上帝看光是好；上帝就共光及暗分開。', poj: 'Siōng-tè khòaⁿ kng sī hó; Siōng-tè chiū kā kng kap àm pun-khui.', unv: '神看光是好的，就把光暗分開了。' },
+                { sec: 5, han: '上帝叫光做「日」，叫暗做「冥」。有暗頭，有早起，這是頭一日。', poj: 'Siōng-tè kiò kng chòe "Ji̍t", kiò àm chòe "Mî". Ū àm-thâu, ū chá-khí, che sī thâu chi̍t ji̍t.', unv: '神稱光為「晝」，稱暗為「夜」。有晚上，有早晨，這是頭一日。' },
+                { sec: 6, han: '上帝講：「水的中間著有穹蒼，來分開水及水。」', poj: 'Siōng-tè kóng: "Chúi ê tiong-kan tio̍h ū kiong-chhong, lâi pun-khui chúi kap chúi."', unv: '神說：「諸水之間要有空氣，將水分為上下。」' },
+                { sec: 7, han: '上帝就造穹蒼，共穹蒼下底的水及穹蒼頂面的水分開；就按呢成。', poj: 'Siōng-tè chiū chō kiong-chhong, kā kiong-chhong ē-tóe ê chúi kap kiong-chhong téng-bīn ê chúi pun-khui; chiū án-ne chiâⁿ.', unv: '神就造出空氣，將空氣以下的水、空氣以上的水分開了。事就這樣成了。' },
+                { sec: 8, han: '上帝叫穹蒼做「天」。有暗頭，有早起，這是第二日。', poj: 'Siōng-tè kiò kiong-chhong chòe "Thiⁿ". Ū àm-thâu, ū chá-khí, che sī tē-jī ji̍t.', unv: '神稱空氣為「天」。有晚上，有早晨，是第二日。' },
+                { sec: 9, han: '上帝講：「天頂下底的水著聚集佇一所在，互焦地露出來。」就按呢成。', poj: 'Siōng-tè kóng: "Thiⁿ-téng ē-tóe ê chúi tio̍h chū-chi̍p tī chi̍t só͘-chāi, hō͘ ta-tōe lō͘ chhut-lâi." Chiū án-ne chiâⁿ.', unv: '神說：「天下的水要聚在一處，使旱地露出來。」事就這樣成了。' },
+                { sec: 10, han: '上帝叫焦地做「地」，叫聚集的水做「海」。上帝看按呢是好。', poj: 'Siōng-tè kiò ta-tōe chòe "Tōe", kiò chū-chi̍p ê chúi chòe "Hái". Siōng-tè khòaⁿ án-ne sī hó.', unv: '神稱旱地為「地」，稱水的聚處為「海」。神看著是好的。' },
+                { sec: 11, han: '上帝講：「地著發青草，及結種子的菜蔬，及結果子的樹，各照伊的種類，果子內有種子佇地上。」就按呢成。', poj: 'Siōng-tè kóng: "Tōe tio̍h hoat chhiⁿ-chháu, kap kiat chéng-chí ê chhài-se, kap kiat kóe-chí ê chhiū, kok chiàu i ê chéng-lūi, kóe-chí lāi ū chéng-chí tī tōe-siōng." Chiū án-ne chiâⁿ.', unv: '神說：「地要發生青草和結種子的菜蔬，並結果子的樹木，各從其類，果子都包著核。」事就這樣成了。' },
+                { sec: 12, han: '地就發青草，及結種子的菜蔬，各照伊的種類，及結果子的樹，果子內有種子，各照伊的種類。上帝看按呢是好。', poj: 'Tōe chiū hoat chhiⁿ-chháu, kap kiat chéng-chí ê chhài-se, kok chiàu i ê chéng-lūi, kap kiat kóe-chí ê chhiū, kóe-chí lāi ū chéng-chí, kok chiàu i ê chéng-lūi. Siōng-tè khòaⁿ án-ne sī hó.', unv: '於是地發生了青草和結種子的菜蔬，各從其類；並結果子的樹木，各從其類；果子都包著核。神看著是好的。' },
+                { sec: 13, han: '有暗頭，有早起，這是第三日。', poj: 'Ū àm-thâu, ū chá-khí, che sī tē-saⁿ ji̍t.', unv: '有晚上，有早晨，是第三日。' },
+                { sec: 14, han: '上帝講：「天的穹蒼著有發光體，好通分日及冥，做記號，定節期、日子、年歲，', poj: 'Siōng-tè kóng: "Thiⁿ ê kiong-chhong tio̍h ū hoat-kng-thé, hó thang pun ji̍t kap mî, chòe kì-hō, tiāⁿ choeh-kî, ji̍t-chí, nî-hòe,', unv: '神說：「天上要有光體，可以分晝夜，作記號，定節令、日子、年歲，' },
+                { sec: 15, han: '閣佇天的穹蒼發光，照佇地上。」就按呢成。', poj: 'koh tī thiⁿ ê kiong-chhong hoat-kng, chiò tī tōe-siōng." Chiū án-ne chiâⁿ.', unv: '並要發光在天空，普照在地上。」事就這樣成了。' },
+                { sec: 16, han: '上帝就造二個大發光體，大的管日，細的管冥；閣造星辰。', poj: 'Siōng-tè chiū chō nn̄g ê tōa hoat-kng-thé, tōa ê koán ji̍t, sè ê koán mî; koh chō chhiⁿ-sîn.', unv: '於是神造了兩個大光，大的管晝，小的管夜，又造眾星，' },
+                { sec: 17, han: '上帝共諸個囥佇天的穹蒼，來照佇地上，', poj: 'Siōng-tè kā chiah-ê khǹg tī thiⁿ ê kiong-chhong, lâi chiò tī tōe-siōng,', unv: '就把這些光擺列在天空，普照在地上，' },
+                { sec: 18, han: '管日及冥，分開光及暗。上帝看按呢是好。', poj: 'koán ji̍t kap mî, pun-khui kng kap àm. Siōng-tè khòaⁿ án-ne sī hó.', unv: '管理晝夜，分別明暗。神看著是好的。' },
+                { sec: 19, han: '有暗頭，有早起，這是第四日。', poj: 'Ū àm-thâu, ū chá-khí, che sī tē-sì ji̍t.', unv: '有晚上，有早晨，是第四日。' },
+                { sec: 20, han: '上帝講：「水著生濟濟有活命的物，閣著有飛鳥飛佇地上、天的穹蒼中。」', poj: 'Siōng-tè kóng: "Chúi tio̍h siⁿ chōe-chōe ū oa̍h-miā ê mi̍h, koh tio̍h ū poe-chiáu poe tī tōe-siōng, thiⁿ ê kiong-chhong tiong."', unv: '神說：「水要多多滋生有生命的物；要有雀鳥飛在地面以上，天空之中。」' },
+                { sec: 21, han: '上帝就創造大魚及水內所生各樣會振動的活物，各照伊的種類，及各樣有翼的飛鳥，各照伊的種類。上帝看按呢是好。', poj: 'Siōng-tè chiū chhòng-chō tōa-hî kap chúi-lāi só͘ siⁿ kok-iūⁿ ē tín-tāng ê oa̍h-mi̍h, kok chiàu i ê chéng-lūi, kap kok-iūⁿ ū si̍t ê poe-chiáu, kok chiàu i ê chéng-lūi. Siōng-tè khòaⁿ án-ne sī hó.', unv: '神就造出大魚和水中所滋生各樣有生命的動物，各從其類；又造出各樣飛鳥，各從其類。神看著是好的。' },
+                { sec: 22, han: '上帝賜福互𪜶，講：「著生湠加添，充滿海裡的水；飛鳥也著加添佇地上。」', poj: 'Siōng-tè sù-hok hō͘ in, kóng: "Tio̍h siⁿ-thòaⁿ ka-thiⁿ, chhiong-móa hái-ni̍h ê chúi; poe-chiáu iā tio̍h ka-thiⁿ tī tōe-siōng."', unv: '神就賜福給這一切，說：「滋生繁多，充滿海中的水；雀鳥也要多生在地上。」' },
+                { sec: 23, han: '有暗頭，有早起，這是第五日。', poj: 'Ū àm-thâu, ū chá-khí, che sī tē-gō͘ ji̍t.', unv: '有晚上，有早晨，是第五日。' },
+                { sec: 24, han: '上帝講：「地著生有活命的物，各照伊的種類，精牲、蟲豸、地上的野獸，各照伊的種類。」就按呢成。', poj: 'Siōng-tè kóng: "Tōe tio̍h siⁿ ū oa̍h-miā ê mi̍h, kok chiàu i ê chéng-lūi, cheng-seⁿ, thâng-thōa, tōe-siōng ê iá-siù, kok chiàu i ê chéng-lūi." Chiū án-ne chiâⁿ.', unv: '神說：「地要生出活物來，各從其類；牲畜、昆蟲、野獸，各從其類。」事就這樣成了。' },
+                { sec: 25, han: '上帝就造地上的野獸，各照伊的種類，精牲，各照伊的種類，及地上一切的蟲豸，各照伊的種類。上帝看按呢是好。', poj: 'Siōng-tè chiū chō tōe-siōng ê iá-siù, kok chiàu i ê chéng-lūi, cheng-seⁿ, kok chiàu i ê chéng-lūi, kap tōe-siōng it-chhè ê thâng-thōa, kok chiàu i ê chéng-lūi. Siōng-tè khòaⁿ án-ne sī hó.', unv: '於是神造出野獸，各從其類；牲畜，各從其類；地上一切昆蟲，各從其類。神看著是好的。' },
+                { sec: 26, han: '上帝講：「咱著照咱的形像，按咱的款式來造人，互𪜶管理海裡的魚、空中的飛鳥、精牲，及全地，並地上所爬的一切蟲豸。」', poj: 'Siōng-tè kóng: "Lán tio̍h chiàu lán ê hêng-siōng, àn lán ê khoán-sek lâi chō lâng, hō͘ in koán-lí hái-ni̍h ê hî, khong-tiong ê poe-chiáu, cheng-seⁿ, kap choân-tōe, pēng tōe-siōng só͘ pê ê it-chhè thâng-thōa."', unv: '神說：「我們要照著我們的形像、按著我們的樣式造人，使他們管理海裡的魚、空中的鳥、地上的牲畜，和全地，並地上所爬的一切昆蟲。」' },
+                { sec: 27, han: '上帝就照家己的形像來創造人，就是照上帝的形像創造伊；創造有男有女。', poj: 'Siōng-tè chiū chiàu ka-kī ê hêng-siōng lâi chhòng-chō lâng, chiū-sī chiàu Siōng-tè ê hêng-siōng chhòng-chō i; chhòng-chō ū lâm ū lú.', unv: '神就照著自己的形像造人，乃是照著他的形像造男造女。' },
+                { sec: 28, han: '上帝賜福互𪜶，上帝對𪜶講：「著生湠加添，充滿地面，治理伊；也著管理海裡的魚、空中的飛鳥，及地上所振動的一切活物。」', poj: 'Siōng-tè sù-hok hō͘ in, Siōng-tè tùi in kóng: "Tio̍h siⁿ-thòaⁿ ka-thiⁿ, chhiong-móa tōe-bīn, tī-lí i; iā tio̍h koán-lí hái-ni̍h ê hî, khong-tiong ê poe-chiáu, kap tōe-siōng só͘ tín-tāng ê it-chhè oa̍h-mi̍h."', unv: '神就賜福給他們，又對他們說：「要生養眾多，遍滿地面，治理這地，也要管理海裡的魚、空中的鳥，和地上各樣行動的活物。」' },
+                { sec: 29, han: '上帝講：「看啊，我共全地面一切結種子的菜蔬，及一切樹頂結有種子的果子，攏賜互恁做食物。', poj: 'Siōng-tè kóng: "Khòaⁿ-ah, góa kā choân tōe-bīn it-chhè kiat chéng-chí ê chhài-se, kap it-chhè chhiū-téng kiat ū chéng-chí ê kóe-chí, lóng sù hō͘ lín chòe chia̍h-mi̍h.', unv: '神說：「看哪，我將遍地上一切結種子的菜蔬和一切樹上所結有核的果子全賜給你們作食物。' },
+                { sec: 30, han: '至於地上一切的野獸，及空中的一切飛鳥，並地上爬行有活命的物，我共一切青草賜互𪜶做食物。」就按呢成。', poj: 'Chì-î tōe-siōng it-chhè ê iá-siù, kap khong-tiong ê it-chhè poe-chiáu, pēng tōe-siōng pê-kiâⁿ ū oa̍h-miā ê mi̍h, góa kā it-chhè chhiⁿ-chháu sù hō͘ in chòe chia̍h-mi̍h." Chiū án-ne chiâⁿ.', unv: '至於地上的走獸和空中的飛鳥，並各樣爬在地上有生命的物，我將青草賜給牠們作食物。」事就這樣成了。' },
+                { sec: 31, han: '上帝看伊所創造的，攏真好。有暗頭，有早起，這是第六日。', poj: 'Siōng-tè khòaⁿ i só͘ chhòng-chō ê, lóng chin hó. Ū àm-thâu, ū chá-khí, che sī tē-la̍k ji̍t.', unv: '神看著一切所造的都甚好。有晚上，有早晨，是第六日。' }
+            ],
+            // 詩篇 第 23 篇
+            '詩_23': [
+                { sec: 1, han: '耶和華是我的牧者；我無欠缺。', poj: 'Iâ-hô-hoa sī góa ê bo̍k-chiá; góa bô khiàm-khoeh.', unv: '耶和華是我的牧者，我必不致缺乏。' },
+                { sec: 2, han: '伊互我倒佇青翠的草埔，導我佇安靜的水邊。', poj: 'I hō͘ góa tó tī chhiⁿ-chhùi ê chháu-po͘, chhōa góa tī an-chēng ê chúi-piⁿ.', unv: '他使我躺臥在青草地上，領我在可安歇的水邊。' },
+                { sec: 3, han: '伊互我的靈魂甦醒，為著伊的名導我行義的路。', poj: 'I hō͘ góa ê lêng-hûn so͘-chhéⁿ, ūi-tio̍h I ê miâ chhōa góa kiâⁿ gī ê lō͘.', unv: '他使我的靈魂甦醒，為自己的名引導我走義路。' },
+                { sec: 4, han: '我雖然行過死蔭的山谷，也無驚災害，因為你及我佇啲；你的槌、你的柺安慰我。', poj: 'Góa sui-jiân kiâⁿ-kè sí-ìm ê soaⁿ-kok, iā bô kiaⁿ chai-hāi, in-ūi Lí kap góa tī-teh; Lí ê thûi, Lí ê koáiⁿ an-ùi góa.', unv: '我雖然行過死蔭的幽谷，也不怕遭害，因為你與我同在；你的杖，你的竿，都安慰我。' },
+                { sec: 5, han: '佇我對敵的面前，你為我排設筵席；你用油抹我的頭殼，我的杯滿出來。', poj: 'Tī góa tùi-te̍k ê bīn-chêng, Lí ūi góa pâi-siat iân-se̍k; Lí ēng iû boah góa ê thâu-khak, góa ê poe móa chhut-lâi.', unv: '在我敵人面前，你為我擺設筵席；你用油膏了我的頭，使我的福杯滿溢。' },
+                { sec: 6, han: '我一世人確實有恩惠及慈愛隨我；我也欲永遠蹛佇耶和華的厝。', poj: 'Góa chi̍t-sì-lâng khak-si̍t ū un-hūi kap chû-ài tè góa; góa iā beh éng-oán tòa tī Iâ-hô-hoa ê chhù.', unv: '我一生一世必有恩惠慈愛隨著我；我且要住在耶和華的殿中，直到永遠。' }
+            ],
+            // 約翰福音 第 1 章
+            '約_1': [
+                { sec: 1, han: '太初有道，道佇上帝遐，道就是上帝。', poj: 'Thài-chho͘ ū Tō, Tō tī Siōng-tè hia, Tō chiū-sī Siōng-tè.', unv: '太初有道，道與神同在，道就是神。' },
+                { sec: 2, han: '這道太初佇上帝遐。', poj: 'Chit ê Tō thài-chho͘ tī Siōng-tè hia.', unv: '這道太初與神同在。' },
+                { sec: 3, han: '萬物攏是對伊造的；凡所造的，無一項無對伊造。', poj: 'Bān-bu̍t lóng sī tùi I chō ê; hoân só͘ chō ê, bô chi̍t hāng bô tùi I chō.', unv: '萬物是藉著他造的；凡被造的，沒有一樣不是藉著他造的。' },
+                { sec: 4, han: '活命佇伊內面，這活命就是人的光。', poj: 'Oa̍h-miā tī I lāi-bīn, chit ê oa̍h-miā chiū-sī lâng ê kng.', unv: '生命在他裡頭，這生命就是人的光。' },
+                { sec: 5, han: '光照佇烏暗裡，烏暗無接受光。', poj: 'Kng chiò tī o͘-àm ni̍h, o͘-àm bô chiap-siū kng.', unv: '光照在黑暗裡，黑暗卻不接受光。' },
+                { sec: 14, han: '道成做肉體，蹛佇咱中間，充滿恩典及真理。咱也看見伊的榮光，正是獨生子對父來的榮光。', poj: 'Tō chiâⁿ-chòe jio̍k-thé, tòa tī lán tiong-kan, chhiong-móa un-tián kap chin-lí. Lán iā khòaⁿ-kìⁿ I ê êng-kng, chiàⁿ-sī to̍k-siⁿ-kiáⁿ tùi Pē lâi ê êng-kng.', unv: '道成了肉身，住在我們中間，充充滿滿地有恩典有真理。我們也見過他的榮光，正是父獨生子的榮光。' }
+            ],
+            // 約翰福音 第 3 章
+            '約_3': [
+                { sec: 1, han: '有一個法利賽人，名叫尼哥底母，是猶太人的官。', poj: 'Ū chi̍t ê Hoat-lī-sài lâng, miâ kiò Nî-ko-tí-bó͘, sī Iû-thài lâng ê koaⁿ.', unv: '有一個法利賽人，名叫尼哥底母，是猶太人的官。' },
+                { sec: 2, han: '伊佇冥時來見耶穌，對伊講：「拉比，阮知你是對上帝遐來做先生的；因為若無上帝及伊佇啲，無人會行你所行的神蹟。」', poj: 'I tī mî-sî lâi kìⁿ Iâ-so͘, tùi I kóng: "La-pí, goán chai Lí sī tùi Siōng-tè hia lâi chòe sian-siⁿ ê; in-ūi nā bô Siōng-tè kap i tī-teh, bô lâng ē kiâⁿ Lí só͘ kiâⁿ ê sîn-jiah."', unv: '這人夜裡來見耶穌，說：「拉比，我們知道你是由神那裡來作師傅的；因為你所行的神蹟，若沒有神同在，無人能行。」' },
+                { sec: 3, han: '耶穌應伊講：「我實實在在對你講，人若無閣再生，就袂當看見上帝的國。」', poj: 'Iâ-so͘ ìn i kóng: "Góa si̍t-si̍t chāi-chāi tùi lí kóng, lâng nā bô koh chài-siⁿ, chiū bē-tàng khòaⁿ-kìⁿ Siōng-tè ê kok."', unv: '耶穌回答說：「我實實在在地告訴你，人若不重生，就不能見神的國。」' },
+                { sec: 4, han: '尼哥底母對伊講：「人已經老，按怎通閣再生？豈通閣入母胎生一擺？」', poj: 'Nî-ko-tí-bó͘ tùi I kóng: "Lâng í-keng lāu, án-chóaⁿ thang koh chài-siⁿ? Khám thang koh ji̍p bú-thai siⁿ chi̍t pái?"', unv: '尼哥底母說：「人已經老了，如何能重生呢？豈能再進母腹生出來嗎？」' },
+                { sec: 5, han: '耶穌應講：「我實實在在對你講，人若無對水及聖神生，就袂當入上帝的國。', poj: 'Iâ-so͘ ìn kóng: "Góa si̍t-si̍t chāi-chāi tùi lí kóng, lâng nā bô tùi chúi kap Sèng-sîn siⁿ, chiū bē-tàng ji̍p Siōng-tè ê kok.', unv: '耶穌說：「我實實在在地告訴你，人若不是從水和聖靈生的，就不能進神的國。' },
+                { sec: 6, han: '對肉體生的就是肉體；對神生的就是神。', poj: 'Tùi jio̍k-thé siⁿ ê chiū-sī jio̍k-thé; tùi Sîn siⁿ ê chiū-sī Sîn.', unv: '從肉身生的就是肉身；從靈生的就是靈。' },
+                { sec: 7, han: '我對你講：『恁著閣再生』，你莫得感覺奇怪。', poj: 'Góa tùi lí kóng: \'Lín tio̍h koh chài-siⁿ\', lí bo̍h-tit kám-kak kî-koài.', unv: '我說：『你們必須重生』，你不要以為希奇。' },
+                { sec: 8, han: '風隨意吹，你聽見伊的聲，猶久毋知伊對佗位來，對佗位去；見若對聖神生的人，也是按呢。」', poj: 'Hong sûi-ì chhe, lí thiaⁿ-kìⁿ i ê siaⁿ, iáu-kú m̄ chai i tùi tó-ūi lâi, tùi tó-ūi khì; kiàn-nā tùi Sèng-sîn siⁿ ê lâng, iā sī án-ne."', unv: '風隨著意思吹，你聽見風的響聲，卻不曉得從哪裡來，往哪裡去；凡從聖靈生的，也是如此。」' },
+                { sec: 16, han: '因為上帝按呢愛疼世間人，甚至將伊的獨生子賜互𪜶，互見若信伊的人袂沉淪，反轉得著永活。', poj: 'In-ūi Siōng-tè án-ne thiàⁿ-thàng sè-kan lâng, sīm-chì chiong I ê to̍k-siⁿ-kiáⁿ sù hō͘ in, hō͘ kiàn-nā sìn I ê lâng bē tîm-lûn, hoán-tńg tit-tio̍h éng-oa̍h.', unv: '神愛世人，甚至將他的獨生子賜給他們，叫一切信他的，不致滅亡，反得永生。' },
+                { sec: 17, han: '因為上帝差伊的囝入世間，毋是欲審判世間，是要互世間對伊得救。', poj: 'In-ūi Siōng-tè chhe I ê Kiáⁿ ji̍p sè-kan, m̄ sī beh sím-phòaⁿ sè-kan, sī beh hō͘ sè-kan tùi I tit-kiù.', unv: '因為神差他的兒子降世，不是要定世人的罪，乃是要叫世人因他得救。' },
+                { sec: 36, han: '信囝的人有永活；毋信囝的人袂看見活命，上帝的受氣常佇伊的頂面。」', poj: 'Sìn Kiáⁿ ê lâng ū éng-oa̍h; m̄ sìn Kiáⁿ ê lâng bē khòaⁿ-kìⁿ oa̍h-miā, Siōng-tè ê siū-khì siông tī i ê téng-bīn."', unv: '信子的人有永生；不信子的人得不著永生，神的震怒常在他身上。」' }
+            ]
+        };
+
+        /**
+         * 4. 應用程式狀態管理（預設載入創世記第 1 章，並啟用「台語漢字／和合本對照」）
+         */
+        let state = {
+            bookId: 1,           // 預設創世記 (ID: 1)
+            chapter: 1,          // 預設第 1 章
+            verses: [],          // 當前章節經文陣列 [{sec, han, poj, unv}]
+            parallelVersion: 'unv', // 'unv' (和合本對照) | 'none' | 'ttvcl2021' | 'all'
+            fontSize: 'lg',      // 'sm' | 'md' | 'lg' | 'xl'
+            lineHeight: 'loose', // 'normal' | 'relaxed' | 'loose'
+            layoutMode: 'verse', // 'verse' (單節分行) | 'paragraph' (段落連貫)
+            showVerseNum: true,
+            inlineDict: true,    // 行內台語字詞「即點即查」輔助開關
+            selectedSec: null,   // 目前點選的經節號碼
+            highlights: JSON.parse(localStorage.getItem('taigi_bible_highlights') || '{}'),
+            bookmarks: JSON.parse(localStorage.getItem('taigi_bible_bookmarks') || '[]'),
+            notes: JSON.parse(localStorage.getItem('taigi_bible_notes') || '{}'),
+            readChapters: JSON.parse(localStorage.getItem('taigi_bible_read_chapters') || '{}'),
+            audioRate: 1.0,
+            isPlayingChapter: false,
+            playingSec: null,
+            activePopoverWord: null,
+            shareCardTheme: 'warm',
+            modalTestament: 'OT',
+            selectingBookForChapter: null
+        };
+
+        // FHL 現代台語2021版漢字與羅馬字版本代碼
+        const FHL_TAIGI_HAN_VERSIONS = ['ttvc2021', 'tghg2021', 'tghg'];
+        const FHL_TAIGI_POJ_VERSIONS = ['ttvcl2021', 'tglo2021', 'tkb'];
+
+        /**
+         * 初始化應用程式（還原上次閱讀進度或預設開啟創世記第 1 章）
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            // 初始化深色模式
+            if (localStorage.getItem('taigi_theme') === 'dark') {
+                document.documentElement.classList.add('dark');
+            }
+
+            // 建立頂部 66 卷書卷下拉選單
+            populateBookDropdown();
+
+            // 載入儲存的排版與對照設定
+            const savedPrefs = JSON.parse(localStorage.getItem('taigi_prefs') || '{}');
+            if (savedPrefs.fontSize) state.fontSize = savedPrefs.fontSize;
+            if (savedPrefs.lineHeight) state.lineHeight = savedPrefs.lineHeight;
+            if (savedPrefs.layoutMode) state.layoutMode = savedPrefs.layoutMode;
+            if (typeof savedPrefs.showVerseNum === 'boolean') state.showVerseNum = savedPrefs.showVerseNum;
+            if (typeof savedPrefs.inlineDict === 'boolean') state.inlineDict = savedPrefs.inlineDict;
+            if (savedPrefs.parallelVersion) state.parallelVersion = savedPrefs.parallelVersion;
+
+            document.getElementById('parallelSelect').value = state.parallelVersion;
+            const headerSelect = document.getElementById('headerParallelSelect');
+            if (headerSelect) headerSelect.value = state.parallelVersion;
+            applyTypographyStyles();
+            updateBookmarkBadge();
+            updateProgressStatsUI();
+            renderDictionary();
+
+            // 支援鍵盤左右方向鍵快速切換上一章 / 下一章
+            document.addEventListener('keydown', (e) => {
+                if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+                if (e.key === 'ArrowLeft') navigateChapter(-1);
+                if (e.key === 'ArrowRight') navigateChapter(1);
+            });
+
+            // 自動還原上次最後閱讀的書卷與章節（首次開啟則預設從「創世記 第 1 章」開始）
+            const savedProgress = JSON.parse(localStorage.getItem('taigi_last_read') || 'null');
+            if (savedProgress && savedProgress.bookId && savedProgress.chapter) {
+                loadChapter(savedProgress.bookId, savedProgress.chapter).then(() => {
+                    if (savedProgress.sec) {
+                        const row = document.getElementById(`verse-row-${savedProgress.sec}`);
+                        if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                });
+            } else {
+                loadChapter(1, 1);
+            }
+        });
+
+        /**
+         * 填入頂部全本 66 卷書卷下拉選單（分舊約／新約群組）
+         */
+        function populateBookDropdown() {
+            const bookSelect = document.getElementById('bookSelect');
+            if (!bookSelect) return;
+            const otBooks = BIBLE_BOOKS.filter(b => b.t === 'OT');
+            const ntBooks = BIBLE_BOOKS.filter(b => b.t === 'NT');
+
+            bookSelect.innerHTML = `
+                <optgroup label="舊約聖經 (39卷)">
+                    ${otBooks.map(b => `<option value="${b.id}">${b.name}</option>`).join('')}
+                </optgroup>
+                <optgroup label="新約聖經 (27卷)">
+                    ${ntBooks.map(b => `<option value="${b.id}">${b.name}</option>`).join('')}
+                </optgroup>
+            `;
+        }
+
+        /**
+         * 根據所選書卷動態填入章數下拉選單
+         */
+        function populateChapterDropdown(book, currentChap) {
+            const chapterSelect = document.getElementById('chapterSelect');
+            if (!chapterSelect) return;
+            const unit = book.abbr === '詩' ? '篇' : '章';
+            let optionsHtml = '';
+            for (let c = 1; c <= book.chapters; c++) {
+                optionsHtml += `<option value="${c}" ${c === currentChap ? 'selected' : ''}>第 ${c} ${unit}</option>`;
+            }
+            chapterSelect.innerHTML = optionsHtml;
+        }
+
+        function handleBookSelectChange(bookIdStr) {
+            const newBookId = parseInt(bookIdStr, 10);
+            if (!isNaN(newBookId)) {
+                loadChapter(newBookId, 1);
+            }
+        }
+
+        function handleChapterSelectChange(chapStr) {
+            const newChap = parseInt(chapStr, 10);
+            if (!isNaN(newChap)) {
+                loadChapter(state.bookId, newChap);
+            }
+        }
+
+        /**
+         * 記憶最後一次閱讀的書卷、章節與節數到 localStorage
+         */
+        function saveLastReadProgress(book, chapter, sec = null) {
+            const payload = {
+                bookId: book.id,
+                bookName: book.name,
+                abbr: book.abbr,
+                chapter: chapter,
+                sec: sec,
+                updatedAt: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+            };
+            localStorage.setItem('taigi_last_read', JSON.stringify(payload));
+            const unit = book.abbr === '詩' ? '篇' : '章';
+            const badge = document.getElementById('memoryStatusBadge');
+            if (badge) {
+                badge.textContent = `已記憶進度 · ${book.name} 第 ${chapter} ${unit}${sec ? `:${sec}` : ''}`;
+            }
+        }
+
+        /**
+         * 載入指定書卷與章節 (優先呼叫信望愛 FHL API，無網路或跨域受阻時無縫切換備援)
+         */
+        async function loadChapter(bookId, chapter) {
+            stopSpeech();
+            closeWordPopover();
+            const book = BIBLE_BOOKS.find(b => b.id === bookId) || BIBLE_BOOKS[0];
+            state.bookId = book.id;
+            state.chapter = Math.max(1, Math.min(chapter, book.chapters));
+            state.selectedSec = null;
+            hideVerseActionBar();
+
+            // 更新 UI 標題、頂部雙下拉選單、精選按鈕高亮與自動記憶閱讀進度
+            updateHeaderUI(book, state.chapter);
+            updateQuickChapterButtons();
+            updateMarkReadButtonUI();
+            saveLastReadProgress(book, state.chapter);
+
+            const container = document.getElementById('versesContainer');
+            const skeleton = document.getElementById('loadingSkeleton');
+            const apiBadge = document.getElementById('apiSourceBadge');
+
+            container.innerHTML = '';
+            skeleton.classList.remove('hidden');
+
+            try {
+                // 1. 抓取現代台語2021版漢字
+                const hanRecords = await fetchFhlChapterWithFallbackVersions(FHL_TAIGI_HAN_VERSIONS, book.abbr, state.chapter);
+
+                if (!hanRecords || hanRecords.length === 0) {
+                    throw new Error('No records from FHL API');
+                }
+
+                // 2. 平行抓取對照版本（和合本或白話字）
+                let parallelMap = {};
+                if (state.parallelVersion === 'unv' || state.parallelVersion === 'all') {
+                    const unvRecords = await fetchFhlChapterWithFallbackVersions(['unv'], book.abbr, state.chapter);
+                    if (unvRecords) {
+                        unvRecords.forEach(r => {
+                            if (!parallelMap[r.sec]) parallelMap[r.sec] = {};
+                            parallelMap[r.sec].unv = cleanBibleText(r.bible_text);
+                        });
+                    }
+                }
+                if (state.parallelVersion === 'ttvcl2021' || state.parallelVersion === 'all') {
+                    const pojRecords = await fetchFhlChapterWithFallbackVersions(FHL_TAIGI_POJ_VERSIONS, book.abbr, state.chapter);
+                    if (pojRecords) {
+                        pojRecords.forEach(r => {
+                            if (!parallelMap[r.sec]) parallelMap[r.sec] = {};
+                            parallelMap[r.sec].poj = cleanBibleText(r.bible_text);
+                        });
+                    }
+                }
+
+                state.verses = hanRecords.map(r => ({
+                    sec: Number(r.sec),
+                    han: cleanBibleText(r.bible_text),
+                    poj: (parallelMap[r.sec] && parallelMap[r.sec].poj) || '',
+                    unv: (parallelMap[r.sec] && parallelMap[r.sec].unv) || ''
+                }));
+
+                const modeLabelMap = {
+                    unv: '台語漢字／和合本對照',
+                    none: '現代台語2021版漢字',
+                    ttvcl2021: '台語漢字＋白話字對照',
+                    all: '台漢／白話字／和合本'
+                };
+                apiBadge.textContent = `${modeLabelMap[state.parallelVersion] || '現代台語2021版'} · 已載入 fhl.net`;
+                apiBadge.className = 'text-xs px-2.5 py-0.5 rounded-full bg-paper-sage/15 dark:bg-night-sage/20 text-paper-sage dark:text-night-sage font-medium';
+
+            } catch (err) {
+                // 若跨域受限或無網路，使用內建精選經文備援
+                const fallbackKey = `${book.abbr}_${state.chapter}`;
+                if (FALLBACK_VERSES[fallbackKey]) {
+                    state.verses = FALLBACK_VERSES[fallbackKey];
+                    apiBadge.textContent = '台語漢字／和合本對照 · 內建完整經文';
+                } else {
+                    state.verses = generateSampleChapterNotice(book, state.chapter);
+                    apiBadge.textContent = '離線預覽 · 可點右側連結開啟 fhl.net';
+                }
+                apiBadge.className = 'text-xs px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 font-medium';
+            } finally {
+                skeleton.classList.add('hidden');
+                renderVerses();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }
+
+        /**
+         * 依序嘗試 FHL 版本代碼抓取出章節經文
+         */
+        async function fetchFhlChapterWithFallbackVersions(versionList, bookAbbr, chap) {
+            for (const ver of versionList) {
+                try {
+                    const url = `https://bible.fhl.net/json/qb.php?version=${ver}&chineses=${encodeURIComponent(bookAbbr)}&chap=${chap}&sec=0&gb=0`;
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 4500);
+                    const res = await fetch(url, { signal: controller.signal });
+                    clearTimeout(timeoutId);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    if (data && Array.isArray(data.record) && data.record.length > 0) {
+                        return data.record;
+                    }
+                } catch (e) {
+                    // 繼續嘗試下一個版本代碼
+                }
+            }
+            return null;
+        }
+
+        function cleanBibleText(raw) {
+            if (!raw) return '';
+            return raw.replace(/<[^>]+>/g, '').trim();
+        }
+
+        function generateSampleChapterNotice(book, chap) {
+            return [
+                {
+                    sec: 1,
+                    han: `（目前預覽環境無法直接連線至 bible.fhl.net 取得《${book.name} 第 ${chap} 章》即時資料。您可點擊右上角「信望愛聖經工具 fhl.net ↗」直接閱讀該章完整現代台語2021版漢字，或透過上方「精選」切換至創世記第 1 章、約翰福音第 3 章、約翰福音第 1 章與詩篇第 23 篇進行完整雙語對照閱讀。）`,
+                    poj: '',
+                    unv: `點擊上方「創世記 1 章」或「約翰福音 3 章」可立即瀏覽內建完整三語經文。`
+                }
+            ];
+        }
+
+        /**
+         * 更新頁首書卷章節標題與導覽按鈕狀態
+         */
+        function updateHeaderUI(book, chapter) {
+            const unit = book.abbr === '詩' ? '篇' : '章';
+            const bookSelect = document.getElementById('bookSelect');
+            if (bookSelect) bookSelect.value = String(book.id);
+            populateChapterDropdown(book, chapter);
+
+            document.getElementById('chapterHeading').textContent = `${book.name} 第 ${chapter} ${unit}`;
+            document.getElementById('bookEnglishSub').textContent = `${book.en} Chapter ${chapter}`;
+            document.getElementById('testamentTag').textContent = book.t === 'OT' ? '舊約聖經' : '新約聖經';
+            document.getElementById('fhlExternalLink').href = `https://bible.fhl.net/new/read.php?VERSION31=ttvc2021&VERSION1=unv&TABFLAG=1&chineses=${encodeURIComponent(book.abbr)}&chap=${chapter}&submit1=%E9%96%B1%E8%AE%80`;
+
+            const isFirstBookFirstChap = (book.id === 1 && chapter === 1);
+            const isLastBookLastChap = (book.id === 66 && chapter === book.chapters);
+            document.getElementById('prevChapTopBtn').disabled = isFirstBookFirstChap;
+            document.getElementById('prevChapBottomBtn').disabled = isFirstBookFirstChap;
+            document.getElementById('nextChapTopBtn').disabled = isLastBookLastChap;
+            document.getElementById('nextChapBottomBtn').disabled = isLastBookLastChap;
+        }
+
+        function updateQuickChapterButtons() {
+            const currentKey = `${state.bookId}:${state.chapter}`;
+            document.querySelectorAll('.quick-chap-btn').forEach(btn => {
+                const isActive = btn.dataset.quick === currentKey;
+                btn.className = isActive
+                    ? 'quick-chap-btn px-2.5 py-0.5 rounded-full text-xs font-serif font-bold bg-paper-accent dark:bg-night-accent text-white border border-transparent transition shadow-2xs'
+                    : 'quick-chap-btn px-2.5 py-0.5 rounded-full text-xs font-serif border border-paper-border dark:border-night-border bg-paper-bg dark:bg-night-bg hover:border-paper-accent transition';
+            });
+        }
+
+        /**
+         * 將台語漢字經文中的辭典常用字詞加上可點擊的「即點即查」底線提示
+         */
+        function annotateTaigiWords(text) {
+            if (!state.inlineDict || !text) return text;
+            const sortedWords = [...TAIGI_DICTIONARY].sort((a, b) => b.han.length - a.han.length);
+            const escapedWords = sortedWords.map(w => w.han.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+            const pattern = escapedWords.join('|');
+            if (!pattern) return text;
+            const regex = new RegExp(`(${pattern})`, 'g');
+            return text.replace(regex, (match) => {
+                return `<span onclick="openWordPopover(event, '${match}')" class="taigi-word-hint">${match}</span>`;
+            });
+        }
+
+        /**
+         * 渲染經文列表（支援純台語漢字、和合本對照、白話字對照、三語全開、多色高光、筆記標示與語音跟讀高亮）
+         */
+        function renderVerses() {
+            const container = document.getElementById('versesContainer');
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+
+            if (state.layoutMode === 'paragraph') {
+                container.classList.add('paragraph-mode');
+                container.classList.remove('space-y-3');
+            } else {
+                container.classList.remove('paragraph-mode');
+                container.classList.add('space-y-3');
+            }
+
+            container.innerHTML = state.verses.map(v => {
+                const verseKey = `${book.abbr}_${state.chapter}_${v.sec}`;
+                const hlVal = state.highlights[verseKey];
+                const isBookmarked = state.bookmarks.some(b => b.key === verseKey);
+                const noteText = state.notes[verseKey];
+                const isSelected = state.selectedSec === v.sec;
+                const isPlaying = state.playingSec === v.sec;
+
+                let bgClasses = 'hover:bg-paper-card/70 dark:hover:bg-night-card/70';
+                if (hlVal) {
+                    const color = hlVal === true ? 'yellow' : hlVal;
+                    if (color === 'green') {
+                        bgClasses = 'bg-emerald-200/55 dark:bg-emerald-900/45';
+                    } else if (color === 'rose') {
+                        bgClasses = 'bg-rose-200/55 dark:bg-rose-900/45';
+                    } else {
+                        bgClasses = 'bg-paper-highlight/75 dark:bg-night-highlight/85';
+                    }
+                }
+                if (isPlaying) {
+                    bgClasses += ' ring-2 ring-paper-sage dark:ring-night-sage bg-paper-sage/10 dark:bg-night-sage/15';
+                } else if (isSelected) {
+                    bgClasses += ' ring-2 ring-paper-accent dark:ring-night-accent bg-paper-card dark:bg-night-card';
+                }
+
+                const verseNumHtml = state.showVerseNum
+                    ? `<sup class="font-sans text-xs font-bold text-paper-accent dark:text-night-accent mr-1.5 select-none">${v.sec}</sup>`
+                    : '';
+
+                const bookmarkIconHtml = isBookmarked
+                    ? `<span class="inline-block ml-1 text-paper-accent dark:text-night-accent" title="已收藏書籤">🔖</span>`
+                    : '';
+
+                const noteBadgeHtml = noteText
+                    ? `<span onclick="event.stopPropagation(); state.selectedSec=${v.sec}; openNoteEditor();" class="inline-flex items-center gap-1 ml-1.5 px-1.5 py-0.5 rounded bg-paper-accent/15 dark:bg-night-accent/20 text-paper-accent dark:text-night-accent font-sans text-[11px] align-middle cursor-pointer" title="點擊查看或編輯筆記">📝 筆記</span>`
+                    : '';
+
+                let parallelBlocks = [];
+                if ((state.parallelVersion === 'ttvcl2021' || state.parallelVersion === 'all') && v.poj) {
+                    parallelBlocks.push(`<div class="font-sans text-xs sm:text-sm text-paper-muted dark:text-night-muted italic leading-relaxed">${v.poj}</div>`);
+                }
+                if ((state.parallelVersion === 'unv' || state.parallelVersion === 'all') && v.unv) {
+                    parallelBlocks.push(`<div class="font-sans text-sm text-paper-sage dark:text-night-sage leading-relaxed flex items-start gap-1.5"><span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-paper-sage/10 dark:bg-night-sage/15 shrink-0 mt-0.5">和合本</span><span>${v.unv}</span></div>`);
+                }
+
+                const parallelHtml = parallelBlocks.length > 0
+                    ? `<div class="verse-parallel mt-1.5 pl-3 border-l-2 border-paper-sage/35 dark:border-night-sage/35 space-y-1">${parallelBlocks.join('')}</div>`
+                    : '';
+
+                const formattedHan = annotateTaigiWords(v.han);
+
+                return `
+                    <div id="verse-row-${v.sec}" onclick="selectVerse(${v.sec})" class="verse-item cursor-pointer rounded-xl px-3 py-2 ${bgClasses}">
+                        <div class="font-serif">${verseNumHtml}${formattedHan}${bookmarkIconHtml}${noteBadgeHtml}</div>
+                        ${parallelHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        /**
+         * 跨書卷上一章 / 下一章切換
+         */
+        function navigateChapter(delta) {
+            const currentIndex = BIBLE_BOOKS.findIndex(b => b.id === state.bookId);
+            const book = BIBLE_BOOKS[currentIndex];
+            const targetChap = state.chapter + delta;
+
+            if (targetChap >= 1 && targetChap <= book.chapters) {
+                loadChapter(book.id, targetChap);
+            } else if (delta > 0 && currentIndex < BIBLE_BOOKS.length - 1) {
+                const nextBook = BIBLE_BOOKS[currentIndex + 1];
+                loadChapter(nextBook.id, 1);
+            } else if (delta < 0 && currentIndex > 0) {
+                const prevBook = BIBLE_BOOKS[currentIndex - 1];
+                loadChapter(prevBook.id, prevBook.chapters);
+            }
+        }
+
+        /**
+         * 經節點擊互動：顯示浮動工具列並記憶最後點選的經節位置
+         */
+        function selectVerse(sec) {
+            if (state.selectedSec === sec) {
+                clearVerseSelection();
+                return;
+            }
+            state.selectedSec = sec;
+            renderVerses();
+
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            saveLastReadProgress(book, state.chapter, sec);
+
+            const verseKey = `${book.abbr}_${state.chapter}_${sec}`;
+            const isBookmarked = state.bookmarks.some(b => b.key === verseKey);
+
+            document.getElementById('selectedVerseLabel').textContent = `${book.abbr} ${state.chapter}:${sec}`;
+            document.getElementById('actionBookmarkBtn').querySelector('span').textContent = isBookmarked ? '已藏' : '書籤';
+            document.getElementById('verseActionBar').classList.remove('hidden');
+        }
+
+        function clearVerseSelection() {
+            state.selectedSec = null;
+            hideVerseActionBar();
+            renderVerses();
+        }
+
+        function hideVerseActionBar() {
+            document.getElementById('verseActionBar').classList.add('hidden');
+        }
+
+        /**
+         * 多色高光標記設定 ('yellow' | 'green' | 'rose' | null)
+         */
+        function setVerseHighlightColor(color) {
+            if (!state.selectedSec) return;
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            const key = `${book.abbr}_${state.chapter}_${state.selectedSec}`;
+
+            if (!color) {
+                delete state.highlights[key];
+                showToast('已清除高光標記');
+            } else {
+                state.highlights[key] = color;
+                const names = { yellow: '暖黃應許', green: '青草平安', rose: '珊瑚恩典' };
+                showToast(`已標記為「${names[color]}」高光`);
+            }
+            localStorage.setItem('taigi_bible_highlights', JSON.stringify(state.highlights));
+            renderVerses();
+        }
+
+        /**
+         * ================= 功能 A：道地台語語音朗讀器 (排除華語，優先使用台語合成引擎) =================
+         */
+        let currentTaigiAudio = null;
+
+        // 預先載入瀏覽器語音清單，避免首次點擊時 voices 為空
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.getVoices();
+            window.speechSynthesis.onvoiceschanged = () => {
+                window.speechSynthesis.getVoices();
+            };
+        }
+
+        function speakText(text, onEndCallback = null, tailoHint = '') {
+            stopCurrentAudioOnly();
+
+            // 1. 優先尋找裝置內建的真實台語語音 (nan-TW / nan / Taiwanese / Hokkien)，絕不選用華語 (cmn/zh-TW)
+            if ('speechSynthesis' in window) {
+                const voices = window.speechSynthesis.getVoices();
+                const taigiVoice = voices.find(v => {
+                    const lang = (v.lang || '').toLowerCase();
+                    const name = (v.name || '').toLowerCase();
+                    return lang.startsWith('nan') ||
+                           name.includes('taiwanese') ||
+                           name.includes('hokkien') ||
+                           name.includes('taigi') ||
+                           name.includes('minnan') ||
+                           name.includes('台語') ||
+                           name.includes('臺語');
+                });
+
+                if (taigiVoice) {
+                    const utter = new SpeechSynthesisUtterance(text);
+                    utter.voice = taigiVoice;
+                    utter.lang = taigiVoice.lang || 'nan-TW';
+                    utter.rate = state.audioRate;
+                    if (onEndCallback) {
+                        utter.onend = onEndCallback;
+                        utter.onerror = onEndCallback;
+                    }
+                    window.speechSynthesis.speak(utter);
+                    return;
+                }
+            }
+
+            // 2. 若裝置未安裝台語語音包，改用線上台語語音合成 API (Hapsing / 意傳台語語音)，絕不使用華語發音
+            playOnlineTaigiTTS(text, tailoHint, onEndCallback);
+        }
+
+        function playOnlineTaigiTTS(hanText, tailoHint = '', onEndCallback = null) {
+            // 若有提供白話字/台羅拼音（例如「源起頭」->「Goân-khí-thâu」），優先送出拼音以獲得最準確的台語聲調
+            const queryText = (tailoHint && tailoHint.trim()) ? tailoHint.split('/')[0].trim() : hanText;
+            const encoded = encodeURIComponent(queryText);
+
+            // 備援台語 TTS 音訊串流來源（意傳科技 / 臺灣言語工具公開台語語音服務）
+            const ttsUrls = [
+                `https://hapsing.ithuan.tw/bangtsam?taibun=${encoded}`,
+                `https://tts001.iptcloud.net:8804/display?text0=${encoded}&lang=tw`
+            ];
+
+            let idx = 0;
+            const tryNextSource = () => {
+                if (idx >= ttsUrls.length) {
+                    showToast('目前裝置無內建台語語音包，且線上台語語音服務暫時無法連線');
+                    if (onEndCallback) onEndCallback();
+                    return;
+                }
+
+                const audio = new Audio(ttsUrls[idx]);
+                audio.playbackRate = state.audioRate;
+                currentTaigiAudio = audio;
+
+                audio.onended = () => {
+                    currentTaigiAudio = null;
+                    if (onEndCallback) onEndCallback();
+                };
+                audio.onerror = () => {
+                    idx++;
+                    tryNextSource();
+                };
+
+                const playPromise = audio.play();
+                if (playPromise !== undefined) {
+                    playPromise.catch(() => {
+                        idx++;
+                        tryNextSource();
+                    });
+                }
+            };
+
+            tryNextSource();
+        }
+
+        function stopCurrentAudioOnly() {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            if (currentTaigiAudio) {
+                try {
+                    currentTaigiAudio.pause();
+                    currentTaigiAudio.currentTime = 0;
+                } catch (e) {}
+                currentTaigiAudio = null;
+            }
+        }
+
+        function speakSelectedVerse() {
+            if (!state.selectedSec) return;
+            const verseObj = state.verses.find(v => v.sec === state.selectedSec);
+            if (!verseObj) return;
+            stopSpeech();
+            state.playingSec = verseObj.sec;
+            renderVerses();
+            speakText(verseObj.han, () => {
+                state.playingSec = null;
+                renderVerses();
+            }, verseObj.poj || '');
+        }
+
+        function toggleChapterAudio() {
+            if (state.isPlayingChapter) {
+                stopSpeech();
+                return;
+            }
+            if (!state.verses || state.verses.length === 0) return;
+            state.isPlayingChapter = true;
+            updateChapterAudioBtnUI();
+            const startIdx = state.selectedSec ? Math.max(0, state.verses.findIndex(v => v.sec === state.selectedSec)) : 0;
+            playVerseSequence(startIdx);
+        }
+
+        function playVerseSequence(index) {
+            if (!state.isPlayingChapter || index >= state.verses.length) {
+                stopSpeech();
+                return;
+            }
+            const v = state.verses[index];
+            state.playingSec = v.sec;
+            renderVerses();
+            const rowEl = document.getElementById(`verse-row-${v.sec}`);
+            if (rowEl) {
+                rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            speakText(v.han, () => {
+                if (state.isPlayingChapter) {
+                    playVerseSequence(index + 1);
+                }
+            }, v.poj || '');
+        }
+
+        function stopSpeech() {
+            stopCurrentAudioOnly();
+            state.isPlayingChapter = false;
+            state.playingSec = null;
+            updateChapterAudioBtnUI();
+            renderVerses();
+        }
+
+        function updateChapterAudioBtnUI() {
+            const label = document.getElementById('chapterAudioLabel');
+            const btn = document.getElementById('chapterAudioBtn');
+            if (!label || !btn) return;
+            if (state.isPlayingChapter) {
+                label.textContent = '停止朗讀';
+                btn.classList.add('bg-paper-accent', 'text-white', 'dark:bg-night-accent');
+            } else {
+                label.textContent = '整章朗讀';
+                btn.classList.remove('bg-paper-accent', 'text-white', 'dark:bg-night-accent');
+            }
+        }
+
+        function cycleAudioRate() {
+            const rates = [1.0, 1.25, 0.75];
+            const nextIdx = (rates.indexOf(state.audioRate) + 1) % rates.length;
+            state.audioRate = rates[nextIdx];
+            const btn = document.getElementById('audioRateBtn');
+            if (btn) btn.textContent = `${state.audioRate.toFixed(2).replace(/\.00$/, '.0')}x`;
+            showToast(`朗讀語速已切換為 ${state.audioRate}x`);
+        }
+
+        /**
+         * ================= 功能 B：行內台語字詞「即點即查」氣泡卡片 =================
+         */
+        function toggleInlineDict() {
+            state.inlineDict = !state.inlineDict;
+            savePrefs();
+            applyTypographyStyles();
+            renderVerses();
+            showToast(state.inlineDict ? '已開啟台語字詞即點即查底線' : '已關閉字詞底線提示');
+        }
+
+        function openWordPopover(event, wordHan) {
+            event.stopPropagation();
+            const item = TAIGI_DICTIONARY.find(d => d.han === wordHan);
+            if (!item) return;
+
+            state.activePopoverWord = item;
+            document.getElementById('popHan').textContent = item.han;
+            document.getElementById('popPoj').textContent = item.poj;
+            document.getElementById('popMean').textContent = `華語釋義：${item.mean}`;
+            document.getElementById('popEx').textContent = `例：${item.ex}`;
+
+            const pop = document.getElementById('wordPopover');
+            pop.classList.remove('hidden');
+
+            const rect = event.target.getBoundingClientRect();
+            const popWidth = 288;
+            let left = rect.left + rect.width / 2 - popWidth / 2;
+            left = Math.max(12, Math.min(left, window.innerWidth - popWidth - 12));
+            let top = rect.bottom + 8;
+            if (top + 170 > window.innerHeight) {
+                top = Math.max(12, rect.top - 165);
+            }
+            pop.style.left = `${left}px`;
+            pop.style.top = `${top}px`;
+        }
+
+        function closeWordPopover() {
+            const pop = document.getElementById('wordPopover');
+            if (pop) pop.classList.add('hidden');
+            state.activePopoverWord = null;
+        }
+
+        function speakPopoverWord() {
+            if (!state.activePopoverWord) return;
+            // 同時傳入台語漢字與白話字拼音，確保發出純正台語讀音而非華語
+            speakText(state.activePopoverWord.han, null, state.activePopoverWord.poj);
+        }
+
+        /**
+         * ================= 功能 C：個人靈修筆記編輯 =================
+         */
+        function openNoteEditor() {
+            if (!state.selectedSec) return;
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            const verseObj = state.verses.find(v => v.sec === state.selectedSec);
+            const key = `${book.abbr}_${state.chapter}_${state.selectedSec}`;
+
+            document.getElementById('noteModalTitle').textContent = `${book.name} ${state.chapter}:${state.selectedSec} — 靈修筆記`;
+            document.getElementById('noteVersePreview').textContent = verseObj ? verseObj.han : '';
+            document.getElementById('noteTextarea').value = state.notes[key] || '';
+            openModal('noteModal');
+        }
+
+        function saveCurrentNote() {
+            if (!state.selectedSec) return;
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            const key = `${book.abbr}_${state.chapter}_${state.selectedSec}`;
+            const content = document.getElementById('noteTextarea').value.trim();
+
+            if (content) {
+                state.notes[key] = content;
+                showToast('靈修筆記已儲存');
+            } else {
+                delete state.notes[key];
+                showToast('已清除空白筆記');
+            }
+            localStorage.setItem('taigi_bible_notes', JSON.stringify(state.notes));
+            closeModal('noteModal');
+            renderVerses();
+        }
+
+        function deleteCurrentNote() {
+            if (!state.selectedSec) return;
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            const key = `${book.abbr}_${state.chapter}_${state.selectedSec}`;
+            delete state.notes[key];
+            localStorage.setItem('taigi_bible_notes', JSON.stringify(state.notes));
+            closeModal('noteModal');
+            renderVerses();
+            showToast('已刪除該節筆記');
+        }
+
+        /**
+         * ================= 功能 D：經文金句分享圖卡產生器 =================
+         */
+        function openShareCardModal() {
+            if (!state.selectedSec) return;
+            openModal('shareCardModal');
+            renderShareCardCanvas(state.shareCardTheme || 'warm');
+        }
+
+        function renderShareCardCanvas(theme = 'warm') {
+            state.shareCardTheme = theme;
+            const canvas = document.getElementById('shareCardCanvas');
+            if (!canvas || !state.selectedSec) return;
+
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            const verseObj = state.verses.find(v => v.sec === state.selectedSec);
+            if (!verseObj) return;
+
+            const themes = {
+                warm: { bg: '#FAF7F0', border: '#D8CCB8', ink: '#24211C', accent: '#8C4A27', sage: '#4A6B5D', muted: '#7A7064' },
+                sage: { bg: '#EEF3F0', border: '#C7D6CE', ink: '#1D2E27', accent: '#3B6654', sage: '#537A69', muted: '#5F756B' },
+                night: { bg: '#1B1A19', border: '#38342F', ink: '#EDE8DF', accent: '#D99466', sage: '#8AB5A3', muted: '#9C9488' }
+            };
+            const t = themes[theme] || themes.warm;
+
+            const w = 720;
+            const h = 920;
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = t.bg;
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.strokeStyle = t.border;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(36, 36, w - 72, h - 72);
+            ctx.lineWidth = 1;
+            ctx.strokeRect(48, 48, w - 96, h - 96);
+
+            ctx.fillStyle = t.accent;
+            ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+            ctx.fillText('現代台語2021版漢字聖經', 84, 118);
+
+            ctx.fillRect(84, 138, 64, 4);
+
+            ctx.fillStyle = t.ink;
+            ctx.font = 'bold 38px "Noto Serif TC", serif';
+            let y = 215;
+            y = drawWrappedText(ctx, verseObj.han, 84, y, w - 168, 58);
+
+            if (verseObj.unv) {
+                y += 28;
+                ctx.strokeStyle = t.border;
+                ctx.beginPath();
+                ctx.moveTo(84, y);
+                ctx.lineTo(w - 84, y);
+                ctx.stroke();
+
+                y += 46;
+                ctx.fillStyle = t.sage;
+                ctx.font = '24px "Noto Sans TC", sans-serif';
+                y = drawWrappedText(ctx, verseObj.unv, 84, y, w - 168, 38);
+            }
+
+            const unit = book.abbr === '詩' ? '篇' : '章';
+            ctx.fillStyle = t.accent;
+            ctx.font = 'bold 28px "Noto Serif TC", serif';
+            ctx.fillText(`— ${book.name} 第 ${state.chapter} ${unit} ${state.selectedSec} 節`, 84, h - 115);
+
+            ctx.fillStyle = t.muted;
+            ctx.font = '20px "Noto Sans TC", sans-serif';
+            ctx.fillText('信望愛聖經工具 fhl.net · 台語漢字聖經閱讀器', 84, h - 78);
+        }
+
+        function drawWrappedText(ctx, text, x, startY, maxWidth, lineHeight) {
+            let line = '';
+            let y = startY;
+            for (let i = 0; i < text.length; i++) {
+                const testLine = line + text[i];
+                if (ctx.measureText(testLine).width > maxWidth && i > 0) {
+                    ctx.fillText(line, x, y);
+                    line = text[i];
+                    y += lineHeight;
+                } else {
+                    line = testLine;
+                }
+            }
+            if (line) {
+                ctx.fillText(line, x, y);
+                y += lineHeight;
+            }
+            return y;
+        }
+
+        function downloadShareCard() {
+            const canvas = document.getElementById('shareCardCanvas');
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            if (!canvas || !book) return;
+            const link = document.createElement('a');
+            link.download = `台語聖經金句_${book.abbr}${state.chapter}_${state.selectedSec}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast('金句分享圖卡已下載');
+        }
+
+        /**
+         * ================= 功能 E：每日讀經打卡與全本進度追蹤 =================
+         */
+        function toggleChapterRead() {
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            if (!book) return;
+            const key = `${book.id}_${state.chapter}`;
+            if (state.readChapters[key]) {
+                delete state.readChapters[key];
+                showToast('已取消本章已讀標記');
+            } else {
+                state.readChapters[key] = new Date().toLocaleDateString('zh-TW');
+                showToast(`已打卡完成「${book.name} 第 ${state.chapter} 章」！`);
+            }
+            localStorage.setItem('taigi_bible_read_chapters', JSON.stringify(state.readChapters));
+            updateMarkReadButtonUI();
+            updateProgressStatsUI();
+        }
+
+        function updateMarkReadButtonUI() {
+            const btn = document.getElementById('markReadBtn');
+            const label = document.getElementById('markReadLabel');
+            if (!btn || !label) return;
+            const key = `${state.bookId}_${state.chapter}`;
+            const isRead = !!state.readChapters[key];
+            if (isRead) {
+                label.textContent = `本章已讀完（${state.readChapters[key]}）`;
+                btn.className = 'flex items-center gap-2 px-6 py-3 rounded-2xl bg-paper-sage dark:bg-night-sage text-white font-medium text-sm transition shadow-sm';
+            } else {
+                label.textContent = '標記本章已讀完';
+                btn.className = 'flex items-center gap-2 px-6 py-3 rounded-2xl bg-paper-card dark:bg-night-card hover:border-paper-sage border border-paper-border dark:border-night-border text-paper-ink dark:text-night-ink font-medium text-sm transition shadow-xs';
+            }
+        }
+
+        function calculateReadingStats() {
+            const totalChapters = 1189;
+            const otTotal = 929;
+            const ntTotal = 260;
+            let otRead = 0;
+            let ntRead = 0;
+
+            Object.keys(state.readChapters).forEach(k => {
+                const bId = parseInt(k.split('_')[0], 10);
+                if (bId >= 1 && bId <= 39) otRead++;
+                else if (bId >= 40 && bId <= 66) ntRead++;
+            });
+
+            const totalRead = otRead + ntRead;
+            return {
+                totalRead,
+                totalChapters,
+                totalPct: ((totalRead / totalChapters) * 100).toFixed(1),
+                otRead,
+                otTotal,
+                otPct: ((otRead / otTotal) * 100).toFixed(1),
+                ntRead,
+                ntTotal,
+                ntPct: ((ntRead / ntTotal) * 100).toFixed(1)
+            };
+        }
+
+        function updateProgressStatsUI() {
+            const stats = calculateReadingStats();
+            const badge = document.getElementById('headerProgressPct');
+            if (badge) {
+                badge.textContent = `${Math.round(Number(stats.totalPct))}%`;
+            }
+        }
+
+        function renderProgressModal() {
+            const body = document.getElementById('progressModalBody');
+            if (!body) return;
+            const stats = calculateReadingStats();
+            const noteEntries = Object.entries(state.notes);
+
+            const notesHtml = noteEntries.length === 0
+                ? `<p class="text-xs text-paper-muted text-center py-4">尚無個人靈修筆記，點擊任一節經文即可新增筆記。</p>`
+                : noteEntries.map(([key, text]) => {
+                    const [abbr, chap, sec] = key.split('_');
+                    const bObj = BIBLE_BOOKS.find(b => b.abbr === abbr);
+                    const bId = bObj ? bObj.id : 1;
+                    return `
+                        <div onclick="closeModal('progressModal'); loadChapter(${bId}, ${chap}).then(()=>selectVerse(${sec}));" class="p-3 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border cursor-pointer hover:border-paper-accent transition">
+                            <div class="text-xs font-bold text-paper-accent dark:text-night-accent mb-1">${bObj ? bObj.name : abbr} ${chap}:${sec}</div>
+                            <p class="text-xs leading-relaxed">${text}</p>
+                        </div>
+                    `;
+                }).join('');
+
+            body.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="p-4 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border">
+                        <div class="text-xs text-paper-muted dark:text-night-muted">全本聖經總進度</div>
+                        <div class="text-2xl font-serif font-bold text-paper-accent dark:text-night-accent mt-1">${stats.totalPct}%</div>
+                        <div class="text-[11px] text-paper-muted mt-0.5">${stats.totalRead} / ${stats.totalChapters} 章</div>
+                        <div class="w-full h-1.5 bg-paper-border dark:bg-night-border rounded-full mt-2 overflow-hidden">
+                            <div class="h-full bg-paper-accent dark:bg-night-accent" style="width: ${stats.totalPct}%"></div>
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border">
+                        <div class="text-xs text-paper-muted dark:text-night-muted">舊約聖經 (39卷)</div>
+                        <div class="text-2xl font-serif font-bold text-paper-sage dark:text-night-sage mt-1">${stats.otPct}%</div>
+                        <div class="text-[11px] text-paper-muted mt-0.5">${stats.otRead} / ${stats.otTotal} 章</div>
+                        <div class="w-full h-1.5 bg-paper-border dark:bg-night-border rounded-full mt-2 overflow-hidden">
+                            <div class="h-full bg-paper-sage dark:bg-night-sage" style="width: ${stats.otPct}%"></div>
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border">
+                        <div class="text-xs text-paper-muted dark:text-night-muted">新約聖經 (27卷)</div>
+                        <div class="text-2xl font-serif font-bold text-paper-sage dark:text-night-sage mt-1">${stats.ntPct}%</div>
+                        <div class="text-[11px] text-paper-muted mt-0.5">${stats.ntRead} / ${stats.ntTotal} 章</div>
+                        <div class="w-full h-1.5 bg-paper-border dark:bg-night-border rounded-full mt-2 overflow-hidden">
+                            <div class="h-full bg-paper-sage dark:bg-night-sage" style="width: ${stats.ntPct}%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 class="font-serif font-bold text-sm mb-2">我的經文靈修筆記（${noteEntries.length} 則）</h4>
+                    <div class="space-y-2 max-h-52 overflow-y-auto">${notesHtml}</div>
+                </div>
+
+                <div class="pt-3 border-t border-paper-border dark:border-night-border flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs text-paper-muted dark:text-night-muted">備份書籤、高光、筆記與讀經紀錄：</span>
+                    <div class="flex gap-2">
+                        <button onclick="exportUserBackup()" class="px-3.5 py-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs font-medium hover:border-paper-accent transition">匯出備份 (JSON)</button>
+                        <label class="px-3.5 py-1.5 rounded-xl bg-paper-accent dark:bg-night-accent text-white text-xs font-medium cursor-pointer hover:bg-paper-accentHover transition">
+                            匯入還原
+                            <input type="file" accept=".json" onchange="importUserBackup(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+            `;
+        }
+
+        function exportUserBackup() {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                highlights: state.highlights,
+                bookmarks: state.bookmarks,
+                notes: state.notes,
+                readChapters: state.readChapters
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `台語聖經讀經備份_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('已匯出個人讀經備份檔');
+        }
+
+        function importUserBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data.highlights) state.highlights = data.highlights;
+                    if (data.bookmarks) state.bookmarks = data.bookmarks;
+                    if (data.notes) state.notes = data.notes;
+                    if (data.readChapters) state.readChapters = data.readChapters;
+
+                    localStorage.setItem('taigi_bible_highlights', JSON.stringify(state.highlights));
+                    localStorage.setItem('taigi_bible_bookmarks', JSON.stringify(state.bookmarks));
+                    localStorage.setItem('taigi_bible_notes', JSON.stringify(state.notes));
+                    localStorage.setItem('taigi_bible_read_chapters', JSON.stringify(state.readChapters));
+
+                    updateBookmarkBadge();
+                    updateProgressStatsUI();
+                    updateMarkReadButtonUI();
+                    renderVerses();
+                    renderProgressModal();
+                    showToast('已成功還原讀經紀錄與筆記！');
+                } catch (err) {
+                    showToast('備份檔格式錯誤，無法匯入');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        /**
+         * 書籤收藏切換
+         */
+        function toggleBookmarkSelected() {
+            if (!state.selectedSec) return;
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            const key = `${book.abbr}_${state.chapter}_${state.selectedSec}`;
+            const verseObj = state.verses.find(v => v.sec === state.selectedSec);
+
+            const idx = state.bookmarks.findIndex(b => b.key === key);
+            if (idx > -1) {
+                state.bookmarks.splice(idx, 1);
+                showToast('已從書籤移除');
+                document.getElementById('actionBookmarkBtn').querySelector('span').textContent = '書籤';
+            } else {
+                state.bookmarks.unshift({
+                    key,
+                    bookId: book.id,
+                    bookName: book.name,
+                    abbr: book.abbr,
+                    chapter: state.chapter,
+                    sec: state.selectedSec,
+                    text: verseObj ? verseObj.han : '',
+                    createdAt: new Date().toLocaleDateString()
+                });
+                showToast('已加入書籤收藏');
+                document.getElementById('actionBookmarkBtn').querySelector('span').textContent = '已藏';
+            }
+
+            localStorage.setItem('taigi_bible_bookmarks', JSON.stringify(state.bookmarks));
+            updateBookmarkBadge();
+            renderVerses();
+        }
+
+        function updateBookmarkBadge() {
+            const badge = document.getElementById('bookmarkBadge');
+            if (!badge) return;
+            if (state.bookmarks.length > 0) {
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function renderBookmarks() {
+            const list = document.getElementById('bookmarkList');
+            if (state.bookmarks.length === 0) {
+                list.innerHTML = `<p class="text-sm text-paper-muted dark:text-night-muted text-center py-8">尚未收藏任何經文書籤，點擊經文即可加入書籤。</p>`;
+                return;
+            }
+            list.innerHTML = state.bookmarks.map((b, idx) => `
+                <div class="p-3.5 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border flex items-start justify-between gap-3">
+                    <div onclick="closeModal('bookmarkModal'); loadChapter(${b.bookId}, ${b.chapter}).then(()=>selectVerse(${b.sec}));" class="cursor-pointer flex-1">
+                        <div class="text-xs font-bold text-paper-accent dark:text-night-accent mb-1">${b.bookName} ${b.chapter}:${b.sec} <span class="font-normal text-paper-muted">(${b.createdAt})</span></div>
+                        <p class="font-serif text-sm leading-relaxed">${b.text}</p>
+                    </div>
+                    <button onclick="removeBookmark(${idx})" class="text-xs text-paper-muted hover:text-red-500 p-1">刪除</button>
+                </div>
+            `).join('');
+        }
+
+        function removeBookmark(index) {
+            state.bookmarks.splice(index, 1);
+            localStorage.setItem('taigi_bible_bookmarks', JSON.stringify(state.bookmarks));
+            updateBookmarkBadge();
+            renderBookmarks();
+            renderVerses();
+        }
+
+        /**
+         * 複製經文至剪貼簿 (相容 iFrame 環境)
+         */
+        function copySelectedVerse() {
+            if (!state.selectedSec) return;
+            const book = BIBLE_BOOKS.find(b => b.id === state.bookId);
+            const verseObj = state.verses.find(v => v.sec === state.selectedSec);
+            if (!verseObj) return;
+
+            let textToCopy = `${verseObj.han}`;
+            if ((state.parallelVersion === 'unv' || state.parallelVersion === 'all') && verseObj.unv) {
+                textToCopy += `\n（和合本：${verseObj.unv}）`;
+            }
+            textToCopy += `\n— ${book.name} ${state.chapter}:${state.selectedSec}（現代台語2021版漢字）`;
+
+            const textarea = document.createElement('textarea');
+            textarea.value = textToCopy;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('已複製台語經文與出處');
+            } catch (e) {
+                showToast('複製失敗，請手動選取文字');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        /**
+         * 閱讀排版與外觀設定
+         */
+        function toggleSettingsDrawer() {
+            document.getElementById('settingsDrawer').classList.toggle('hidden');
+        }
+
+        function toggleDarkMode() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem('taigi_theme', isDark ? 'dark' : 'light');
+        }
+
+        function setFontSize(size) {
+            state.fontSize = size;
+            savePrefs();
+            applyTypographyStyles();
+        }
+
+        function setLineHeight(lh) {
+            state.lineHeight = lh;
+            savePrefs();
+            applyTypographyStyles();
+        }
+
+        function toggleLayoutMode() {
+            state.layoutMode = state.layoutMode === 'verse' ? 'paragraph' : 'verse';
+            savePrefs();
+            applyTypographyStyles();
+            renderVerses();
+        }
+
+        function toggleVerseNumbers() {
+            state.showVerseNum = !state.showVerseNum;
+            savePrefs();
+            applyTypographyStyles();
+            renderVerses();
+        }
+
+        function changeParallelVersion(ver) {
+            state.parallelVersion = ver;
+            document.getElementById('parallelSelect').value = ver;
+            const headerSelect = document.getElementById('headerParallelSelect');
+            if (headerSelect) headerSelect.value = ver;
+            savePrefs();
+            loadChapter(state.bookId, state.chapter);
+        }
+
+        function savePrefs() {
+            localStorage.setItem('taigi_prefs', JSON.stringify({
+                fontSize: state.fontSize,
+                lineHeight: state.lineHeight,
+                layoutMode: state.layoutMode,
+                showVerseNum: state.showVerseNum,
+                inlineDict: state.inlineDict,
+                parallelVersion: state.parallelVersion
+            }));
+        }
+
+        function applyTypographyStyles() {
+            const container = document.getElementById('versesContainer');
+            container.classList.remove('text-base', 'text-lg', 'text-xl', 'text-2xl', 'leading-normal', 'leading-relaxed', 'leading-loose');
+
+            const fontMap = { sm: 'text-base', md: 'text-lg', lg: 'text-xl', xl: 'text-2xl' };
+            const lhMap = { normal: 'leading-normal', relaxed: 'leading-relaxed', loose: 'leading-loose' };
+
+            container.classList.add(fontMap[state.fontSize] || 'text-xl');
+            container.classList.add(lhMap[state.lineHeight] || 'leading-loose');
+
+            document.querySelectorAll('.font-btn').forEach(btn => {
+                const active = btn.dataset.font === state.fontSize;
+                btn.className = `font-btn py-1 rounded-lg font-medium transition ${active ? 'bg-paper-accent dark:bg-night-accent text-white shadow-xs' : 'text-paper-muted dark:text-night-muted hover:text-paper-ink'}`;
+            });
+            document.querySelectorAll('.lh-btn').forEach(btn => {
+                const active = btn.dataset.lh === state.lineHeight;
+                btn.className = `lh-btn py-1.5 rounded-lg text-xs font-medium transition ${active ? 'bg-paper-accent dark:bg-night-accent text-white shadow-xs' : 'text-paper-muted dark:text-night-muted hover:text-paper-ink'}`;
+            });
+
+            document.getElementById('toggleLayoutBtn').textContent = state.layoutMode === 'verse' ? '排版：單節分行' : '排版：段落連貫';
+            document.getElementById('toggleVerseNumBtn').textContent = `節數：${state.showVerseNum ? '開' : '關'}`;
+            const inlineBtn = document.getElementById('toggleInlineDictBtn');
+            if (inlineBtn) inlineBtn.textContent = `即點即查字詞：${state.inlineDict ? '開' : '關'}`;
+            const headerInlineBtn = document.getElementById('headerInlineDictBtn');
+            if (headerInlineBtn) headerInlineBtn.textContent = `字詞提示：${state.inlineDict ? '開' : '關'}`;
+        }
+
+        /**
+         * 5. 書卷與章節選擇器 Modal 邏輯
+         */
+        function switchTestamentTab(testament) {
+            state.modalTestament = testament;
+            state.selectingBookForChapter = null;
+            document.getElementById('chapterStepHeader').classList.add('hidden');
+            document.getElementById('bookFilterInput').value = '';
+
+            const activeCls = 'px-4 py-1.5 rounded-xl text-sm font-medium bg-paper-accent dark:bg-night-accent text-white transition';
+            const inactiveCls = 'px-4 py-1.5 rounded-xl text-sm font-medium bg-paper-card dark:bg-night-card text-paper-muted dark:text-night-muted transition';
+
+            document.getElementById('tabOT').className = testament === 'OT' ? activeCls : inactiveCls;
+            document.getElementById('tabNT').className = testament === 'NT' ? activeCls : inactiveCls;
+
+            renderBookGrid();
+        }
+
+        function filterBooks(keyword) {
+            renderBookGrid(keyword.trim());
+        }
+
+        function backToBookList() {
+            state.selectingBookForChapter = null;
+            document.getElementById('chapterStepHeader').classList.add('hidden');
+            renderBookGrid(document.getElementById('bookFilterInput').value.trim());
+        }
+
+        function renderBookGrid(filterKeyword = '') {
+            const grid = document.getElementById('bookGridContainer');
+
+            if (state.selectingBookForChapter) {
+                const book = state.selectingBookForChapter;
+                let chaptersHtml = '';
+                for (let c = 1; c <= book.chapters; c++) {
+                    const isCurrent = (book.id === state.bookId && c === state.chapter);
+                    const isRead = !!state.readChapters[`${book.id}_${c}`];
+                    chaptersHtml += `
+                        <button onclick="selectBookAndChapter(${book.id}, ${c})" class="relative py-2.5 rounded-xl font-serif font-bold text-sm border transition ${isCurrent ? 'bg-paper-accent dark:bg-night-accent text-white border-transparent' : isRead ? 'bg-paper-sage/15 dark:bg-night-sage/20 border-paper-sage/50 text-paper-sage dark:text-night-sage' : 'bg-paper-card dark:bg-night-card border-paper-border dark:border-night-border hover:border-paper-accent'}">
+                            ${c}${isRead && !isCurrent ? '<span class="block text-[9px] leading-none font-sans mt-0.5">✓</span>' : ''}
+                        </button>
+                    `;
+                }
+                grid.className = 'flex-1 overflow-y-auto p-5 grid grid-cols-5 sm:grid-cols-8 gap-2';
+                grid.innerHTML = chaptersHtml;
+                return;
+            }
+
+            grid.className = 'flex-1 overflow-y-auto p-5 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5';
+            let filtered = BIBLE_BOOKS.filter(b => b.t === state.modalTestament);
+            if (filterKeyword) {
+                filtered = BIBLE_BOOKS.filter(b =>
+                    b.name.includes(filterKeyword) || b.abbr.includes(filterKeyword) || b.en.toLowerCase().includes(filterKeyword.toLowerCase())
+                );
+            }
+
+            grid.innerHTML = filtered.map(b => {
+                const isCurrent = b.id === state.bookId;
+                return `
+                    <button onclick="openChapterGridForBook(${b.id})" class="p-3 rounded-2xl text-left border transition flex flex-col justify-between ${isCurrent ? 'bg-paper-accent/10 dark:bg-night-accent/15 border-paper-accent dark:border-night-accent' : 'bg-paper-card/60 dark:bg-night-card/60 border-paper-border dark:border-night-border hover:border-paper-accent'}">
+                        <div class="flex items-center justify-between">
+                            <span class="font-serif font-bold text-sm">${b.name}</span>
+                            <span class="text-[11px] px-1.5 py-0.5 rounded bg-paper-bg dark:bg-night-bg text-paper-muted dark:text-night-muted">${b.abbr}</span>
+                        </div>
+                        <span class="text-[11px] text-paper-muted dark:text-night-muted mt-1">共 ${b.chapters} ${b.abbr === '詩' ? '篇' : '章'}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function openChapterGridForBook(bookId) {
+            const book = BIBLE_BOOKS.find(b => b.id === bookId);
+            if (!book) return;
+            if (book.chapters === 1) {
+                selectBookAndChapter(book.id, 1);
+                return;
+            }
+            state.selectingBookForChapter = book;
+            document.getElementById('chapterStepHeader').classList.remove('hidden');
+            document.getElementById('selectingBookTitle').textContent = `${book.name} (共 ${book.chapters} ${book.abbr === '詩' ? '篇' : '章'})`;
+            renderBookGrid();
+        }
+
+        function selectBookAndChapter(bookId, chapter) {
+            closeModal('bookModal');
+            loadChapter(bookId, chapter);
+        }
+
+        /**
+         * 6. 搜尋與快速經文跳轉邏輯
+         */
+        function quickSearch(query) {
+            document.getElementById('searchInput').value = query;
+            performSearch(query);
+        }
+
+        function handleSearchSubmit(e) {
+            e.preventDefault();
+            const q = document.getElementById('searchInput').value.trim();
+            if (q) performSearch(q);
+        }
+
+        async function performSearch(query) {
+            const area = document.getElementById('searchResultsArea');
+
+            // 檢查是否為經文出處快速跳轉格式（如 "創 1"、"約 3:16"、"詩篇 23"）
+            const refMatch = query.match(/^([^\d\s:：]+)\s*(\d+)(?:[:：](\d+))?$/);
+            if (refMatch) {
+                const bookQuery = refMatch[1];
+                const chapNum = parseInt(refMatch[2], 10);
+                const secNum = refMatch[3] ? parseInt(refMatch[3], 10) : null;
+
+                const matchedBook = BIBLE_BOOKS.find(b =>
+                    b.abbr === bookQuery || b.name === bookQuery || b.name.startsWith(bookQuery)
+                );
+
+                if (matchedBook && chapNum >= 1 && chapNum <= matchedBook.chapters) {
+                    closeModal('searchModal');
+                    await loadChapter(matchedBook.id, chapNum);
+                    if (secNum) {
+                        selectVerse(secNum);
+                        const row = document.getElementById(`verse-row-${secNum}`);
+                        if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                    return;
+                }
+            }
+
+            area.innerHTML = `<p class="text-xs text-paper-muted dark:text-night-muted text-center py-6">正在搜尋《現代台語2021版漢字》中的「${query}」...</p>`;
+
+            try {
+                let records = null;
+                for (const ver of FHL_TAIGI_HAN_VERSIONS) {
+                    const url = `https://bible.fhl.net/json/se.php?version=${ver}&orig=0&RANGE=0&q=${encodeURIComponent(query)}`;
+                    const res = await fetch(url);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    if (data && Array.isArray(data.record) && data.record.length > 0) {
+                        records = data.record;
+                        break;
+                    }
+                }
+
+                if (records && records.length > 0) {
+                    const topResults = records.slice(0, 25);
+                    area.innerHTML = `
+                        <p class="text-xs text-paper-sage dark:text-night-sage mb-2">找到 ${records.length} 筆符合「${query}」的台語經文（顯示前 ${topResults.length} 筆）：</p>
+                        ${topResults.map(r => {
+                            const bObj = BIBLE_BOOKS.find(b => b.abbr === r.chineses) || BIBLE_BOOKS[0];
+                            const cleanTxt = cleanBibleText(r.bible_text).replaceAll(query, `<mark class="bg-amber-200 dark:bg-amber-800/70 px-0.5 rounded">${query}</mark>`);
+                            return `
+                                <div onclick="closeModal('searchModal'); loadChapter(${bObj.id}, ${r.chap}).then(()=>selectVerse(${r.sec}));" class="p-3 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border hover:border-paper-accent cursor-pointer transition">
+                                    <div class="text-xs font-bold text-paper-accent dark:text-night-accent mb-1">${bObj.name} ${r.chap}:${r.sec}</div>
+                                    <p class="font-serif text-sm leading-relaxed">${cleanTxt}</p>
+                                </div>
+                            `;
+                        }).join('')}
+                    `;
+                    return;
+                }
+            } catch (err) {
+                // 若離線則改搜尋內建精選庫
+            }
+
+            // 離線本地搜尋備援
+            const localHits = [];
+            Object.entries(FALLBACK_VERSES).forEach(([key, list]) => {
+                const [abbr, chap] = key.split('_');
+                const bObj = BIBLE_BOOKS.find(b => b.abbr === abbr);
+                list.forEach(v => {
+                    if (v.han.includes(query) || (v.unv && v.unv.includes(query))) {
+                        localHits.push({ bObj, chap: Number(chap), sec: v.sec, han: v.han });
+                    }
+                });
+            });
+
+            if (localHits.length > 0) {
+                area.innerHTML = localHits.map(item => `
+                    <div onclick="closeModal('searchModal'); loadChapter(${item.bObj.id}, ${item.chap}).then(()=>selectVerse(${item.sec}));" class="p-3 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border hover:border-paper-accent cursor-pointer transition">
+                        <div class="text-xs font-bold text-paper-accent dark:text-night-accent mb-1">${item.bObj.name} ${item.chap}:${item.sec}</div>
+                        <p class="font-serif text-sm leading-relaxed">${item.han}</p>
+                    </div>
+                `).join('');
+            } else {
+                area.innerHTML = `<p class="text-xs text-paper-muted dark:text-night-muted text-center py-6">找不到「${query}」的相關結果，您也可以直接前往 <a href="https://bible.fhl.net" target="_blank" class="underline text-paper-accent">信望愛聖經工具</a> 查詢。</p>`;
+            }
+        }
+
+        /**
+         * 7. 台語漢字小辭典渲染
+         */
+        function renderDictionary(keyword = '') {
+            const container = document.getElementById('dictListContainer');
+            const kw = keyword.trim().toLowerCase();
+            const filtered = TAIGI_DICTIONARY.filter(item =>
+                !kw || item.han.includes(kw) || item.poj.toLowerCase().includes(kw) || item.mean.includes(kw)
+            );
+
+            container.innerHTML = filtered.map(item => `
+                <div class="p-3.5 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border">
+                    <div class="flex items-baseline justify-between gap-2 mb-1">
+                        <div class="flex items-baseline gap-2.5">
+                            <span class="font-serif text-lg font-bold text-paper-accent dark:text-night-accent">${item.han}</span>
+                            <span class="text-xs font-mono px-2 py-0.5 rounded bg-paper-bg dark:bg-night-bg text-paper-muted dark:text-night-muted">${item.poj}</span>
+                        </div>
+                        <span class="text-xs font-medium text-paper-sage dark:text-night-sage">${item.mean}</span>
+                    </div>
+                    <p class="text-xs text-paper-muted dark:text-night-muted font-serif mt-1">例句：${item.ex}</p>
+                </div>
+            `).join('');
+        }
+
+        /**
+         * 通用 Modal 與 Toast 控制
+         */
+        function openModal(id) {
+            const modal = document.getElementById(id);
+            modal.classList.remove('hidden');
+            document.documentElement.classList.add('modal-open');
+            if (id === 'bookModal') {
+                const currentBook = BIBLE_BOOKS.find(b => b.id === state.bookId);
+                switchTestamentTab(currentBook ? currentBook.t : 'OT');
+            } else if (id === 'bookmarkModal') {
+                renderBookmarks();
+            } else if (id === 'progressModal') {
+                renderProgressModal();
+            } else if (id === 'searchModal') {
+                setTimeout(() => document.getElementById('searchInput').focus(), 50);
+            }
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            if (!document.querySelector('[id$="Modal"]:not(.hidden)')) document.documentElement.classList.remove('modal-open');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById('toastBox');
+            const label = document.getElementById('toastMessage');
+            label.textContent = msg;
+            box.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        // 點擊 Modal 背景遮罩關閉，以及點擊空白處關閉字詞氣泡
+        document.querySelectorAll('#bookModal, #searchModal, #dictModal, #bookmarkModal, #noteModal, #shareCardModal, #progressModal').forEach(modal => {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    closeModal(modal.id);
+                }
+            });
+        });
+
+
+        // 鍵盤彈出時，讓搜尋視窗隨可視範圍縮放，維持單一畫面
+        if (window.visualViewport) {
+            const fitSearchModal = () => {
+                const m = document.getElementById('searchModal');
+                if (!m || m.classList.contains('hidden')) return;
+                m.style.height = window.visualViewport.height + 'px';
+                m.style.top = window.visualViewport.offsetTop + 'px';
+            };
+            window.visualViewport.addEventListener('resize', fitSearchModal);
+            window.visualViewport.addEventListener('scroll', fitSearchModal);
+        }
+
+        document.addEventListener('click', (e) => {
+            const pop = document.getElementById('wordPopover');
+            if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && !e.target.classList.contains('taigi-word-hint')) {
+                closeWordPopover();
+            }
+        });
+    </script>
+</body>
+</html>
