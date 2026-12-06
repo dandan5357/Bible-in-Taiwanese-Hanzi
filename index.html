@@ -73,19 +73,21 @@
         /* 行內台語字詞即點即查底線樣式 */
         .taigi-word-hint {
             border-bottom: 1.5px dashed rgba(140, 74, 39, 0.65);
-            cursor: help;
-            padding: 0 1px;
+            cursor: pointer;
+            padding: 0 2px;
             border-radius: 3px;
-            transition: background-color 0.15s ease;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
         .dark .taigi-word-hint {
             border-bottom-color: rgba(212, 140, 94, 0.75);
         }
-        .taigi-word-hint:hover {
-            background-color: rgba(140, 74, 39, 0.14);
+        .taigi-word-hint:hover, .taigi-word-hint.active-word {
+            background-color: rgba(140, 74, 39, 0.18);
+            color: #8C4A27;
         }
-        .dark .taigi-word-hint:hover {
-            background-color: rgba(212, 140, 94, 0.22);
+        .dark .taigi-word-hint:hover, .dark .taigi-word-hint.active-word {
+            background-color: rgba(212, 140, 94, 0.25);
+            color: #E29E73;
         }
 
         /* ===== 手機優化：避免畫面被手指拖著滑動 ===== */
@@ -274,8 +276,11 @@
                         <button id="toggleVerseNumBtn" onclick="toggleVerseNumbers()" class="flex-1 py-1.5 px-2 rounded-xl bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border text-xs font-medium hover:border-paper-accent transition">
                             節數：開
                         </button>
-                        <button id="toggleInlineDictBtn" onclick="toggleInlineDict()" class="w-full py-1.5 px-2 rounded-xl bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border text-xs font-medium hover:border-paper-accent transition">
-                            即點即查字詞：開
+                        <button id="toggleInlineDictBtn" onclick="toggleInlineDict()" class="flex-1 py-1.5 px-2 rounded-xl bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border text-xs font-medium hover:border-paper-accent transition">
+                            即點即查：開
+                        </button>
+                        <button id="toggleAutoSpeakWordBtn" onclick="toggleAutoSpeakWord()" class="flex-1 py-1.5 px-2 rounded-xl bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border text-xs font-medium hover:border-paper-accent transition">
+                            點字自動發音：開
                         </button>
                     </div>
                 </div>
@@ -310,12 +315,8 @@
                 <p id="bookEnglishSub" class="text-sm text-paper-muted dark:text-night-muted mt-1 font-serif italic">Genesis Chapter 1</p>
             </div>
             
-            <!-- 整章語音朗讀與學習輔助快捷列 -->
+            <!-- 語音速度與學習輔助快捷列 -->
             <div class="flex flex-wrap items-center gap-2">
-                <button id="chapterAudioBtn" onclick="toggleChapterAudio()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-paper-card dark:bg-night-card hover:border-paper-accent border border-paper-border dark:border-night-border text-xs font-medium transition shadow-2xs">
-                    <svg id="audioPlayIcon" class="w-4 h-4 text-paper-accent dark:text-night-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
-                    <span id="chapterAudioLabel">整章朗讀</span>
-                </button>
                 <button id="audioRateBtn" onclick="cycleAudioRate()" title="切換語音朗讀速度" class="px-2.5 py-1.5 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs font-mono text-paper-muted dark:text-night-muted hover:text-paper-ink transition">
                     1.0x
                 </button>
@@ -325,10 +326,10 @@
             </div>
         </div>
 
-        <!-- 提示條：點擊底線字詞可即點即查，點擊經節可高光筆記 -->
+        <!-- 提示條：點擊底線字詞可即點即查並台語發音 -->
         <p class="text-xs text-paper-muted dark:text-night-muted mb-4 flex items-center gap-1.5">
             <svg class="w-4 h-4 text-paper-accent dark:text-night-accent shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <span>點擊虛線台語字詞可「即點即查」拼音釋義；點擊整節經文可朗讀、高光、筆記或生成分享圖卡</span>
+            <span>點擊虛線台語字詞可「即點即查」拼音釋義並直接台語發音；點擊整節經文可朗讀、高光、筆記或生成圖卡</span>
         </p>
 
         <!-- 載入中骨架屏 -->
@@ -418,25 +419,32 @@
         </div>
     </div>
 
-    <!-- 行內台語字詞「即點即查」浮動氣泡卡片 -->
-    <div id="wordPopover" class="fixed z-50 hidden w-72 max-w-[90vw] bg-paper-bg dark:bg-night-card border-2 border-paper-accent dark:border-night-accent rounded-2xl shadow-2xl p-3.5 text-left transition-all">
-        <div class="flex items-start justify-between gap-2 mb-1">
-            <div>
-                <span id="popHan" class="font-serif text-xl font-bold text-paper-accent dark:text-night-accent"></span>
-                <span id="popPoj" class="ml-2 text-xs font-mono px-2 py-0.5 rounded bg-paper-card dark:bg-night-bg text-paper-muted dark:text-night-muted"></span>
+    <!-- 行內台語字詞「即點即查」浮動氣泡卡片（支援台語真人/合成發音） -->
+    <div id="wordPopover" class="fixed z-50 hidden w-80 max-w-[92vw] bg-paper-bg dark:bg-night-card border-2 border-paper-accent dark:border-night-accent rounded-2xl shadow-2xl p-3.5 text-left transition-all">
+        <div class="flex items-start justify-between gap-2 mb-1.5">
+            <div class="min-w-0">
+                <div class="flex items-baseline flex-wrap gap-1.5">
+                    <span id="popHan" class="font-serif text-xl font-bold text-paper-accent dark:text-night-accent"></span>
+                    <span id="popPoj" class="text-xs font-mono px-2 py-0.5 rounded bg-paper-card dark:bg-night-bg text-paper-muted dark:text-night-muted"></span>
+                </div>
             </div>
-            <div class="flex items-center gap-1">
-                <button id="popAudioBtn" onclick="speakPopoverWord()" title="聆聽台語真人/合成讀音" class="px-2 py-1 rounded-lg bg-paper-accent/10 dark:bg-night-accent/15 text-paper-accent dark:text-night-accent hover:bg-paper-accent/20 flex items-center gap-1 text-xs font-medium">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
-                    <span>台語發音</span>
+            <div class="flex items-center gap-1 shrink-0">
+                <button id="popAudioBtn" onclick="speakPopoverWord()" title="聆聽純正台語發音" class="px-2.5 py-1 rounded-xl bg-paper-accent dark:bg-night-accent text-white hover:opacity-90 active:scale-95 transition flex items-center gap-1 text-xs font-medium shadow-2xs">
+                    <svg id="popAudioIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                    <span id="popAudioLabel">台語發音</span>
                 </button>
-                <button onclick="closeWordPopover()" class="p-1 text-paper-muted hover:text-paper-ink">
+                <button onclick="closeWordPopover()" aria-label="關閉提示" class="p-1 text-paper-muted hover:text-paper-ink rounded-lg">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
         </div>
         <p id="popMean" class="text-xs font-medium text-paper-ink dark:text-night-ink mb-1.5"></p>
-        <p id="popEx" class="text-[11px] text-paper-muted dark:text-night-muted font-serif border-t border-paper-border dark:border-night-border pt-1.5 leading-relaxed"></p>
+        <div class="border-t border-paper-border dark:border-night-border pt-1.5 flex items-start justify-between gap-2">
+            <p id="popEx" class="text-[11px] text-paper-muted dark:text-night-muted font-serif leading-relaxed flex-1"></p>
+            <button onclick="speakPopoverExample()" title="朗讀整句聖經例句" class="shrink-0 text-[11px] px-2 py-0.5 rounded-lg bg-paper-card dark:bg-night-bg border border-paper-border dark:border-night-border text-paper-sage dark:text-night-sage hover:border-paper-sage transition">
+                唸例句
+            </button>
+        </div>
     </div>
 
     <!-- 全域 Toast 訊息通知 (取代 alert) -->
@@ -518,13 +526,13 @@
         </div>
     </div>
 
-    <!-- 3. 台語聖經漢字小辭典 Modal -->
+    <!-- 3. 台語聖經漢字小辭典 Modal（支援點擊每則詞彙直接台語發音） -->
     <div id="dictModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
         <div class="bg-paper-bg dark:bg-night-bg border border-paper-border dark:border-night-border rounded-3xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
             <div class="px-5 py-4 border-b border-paper-border dark:border-night-border flex items-center justify-between">
                 <div>
                     <h3 class="font-serif font-bold text-lg">台語聖經常用漢字小辭典</h3>
-                    <p class="text-xs text-paper-muted dark:text-night-muted">輔助理解《現代台語2021版漢字》專用詞彙與白話字讀音</p>
+                    <p class="text-xs text-paper-muted dark:text-night-muted">點擊喇叭圖示即可聆聽純正台語讀音</p>
                 </div>
                 <button onclick="closeModal('dictModal')" class="p-2 rounded-xl hover:bg-paper-card dark:hover:bg-night-card">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -696,31 +704,41 @@
         ];
 
         /**
-         * 2. 台語漢字聖經常用詞彙辭典（支援「即點即查」行內底線提示）
+         * 2. 台語漢字聖經常用詞彙辭典（支援「即點即查」行內底線提示與台語發音）
          */
         const TAIGI_DICTIONARY = [
-            { han: '源起頭', poj: 'Goân-khí-thâu', mean: '起初、太初', ex: '源起頭，上帝創造天及地。（創 1:1）' },
-            { han: '佇啲', poj: 'tī-teh', mean: '正在、處於…之中', ex: '上帝的神運行佇啲水面上。（創 1:2）' },
-            { han: '佇', poj: 'tī', mean: '在、於', ex: '太初有道，道佇上帝遐。（約 1:1）' },
-            { han: '伊', poj: 'i', mean: '他、她、它（第三人稱單數）', ex: '萬物攏是對伊造的。（約 1:3）' },
-            { han: '𪜶', poj: 'in', mean: '他們（第三人稱複數）', ex: '上帝賜福互𪜶。（創 1:28）' },
-            { han: '閣再生', poj: 'koh chài-siⁿ', mean: '重生、再一次生', ex: '人若無閣再生，就袂當看見上帝的國。（約 3:3）' },
-            { han: '閣', poj: 'koh', mean: '又、再、而且', ex: '上帝講：「著有光」，就按呢有光。（創 1:3）' },
-            { han: '永活', poj: 'éng-oa̍h', mean: '永生、永遠的生命', ex: '互見若信伊的人袂沉淪，反轉得著永活。（約 3:16）' },
-            { han: '見若', poj: 'kiàn-nā', mean: '凡、凡是、所有', ex: '見若信伊的人攏得著永活。（約 3:15）' },
-            { han: '反轉', poj: 'hoán-tńg', mean: '反而、倒不如', ex: '袂沉淪，反轉得著永活。（約 3:16）' },
-            { han: '袂', poj: 'bē / bōe', mean: '不會、不能', ex: '人若無閣再生，就袂當看見上帝的國。（約 3:3）' },
-            { han: '愛疼', poj: 'thiàⁿ-thàng / ài-thiàⁿ', mean: '慈愛、關愛、疼惜', ex: '上帝按呢愛疼世間人。（約 3:16）' },
-            { han: '冥時', poj: 'mî-sî', mean: '夜間、晚上', ex: '伊佇冥時來見耶穌。（約 3:2）' },
-            { han: '啥物', poj: 'siáⁿ-mih', mean: '什麼', ex: '這通是啥物意思？（可 1:27）' },
-            { han: '按怎', poj: 'án-chóaⁿ', mean: '怎麼、如何', ex: '人已經老，按怎通閣再生？（約 3:4）' },
-            { han: '按呢', poj: 'án-ne', mean: '這樣、如此', ex: '上帝按呢愛疼世間人。（約 3:16）' },
-            { han: '受氣', poj: 'siū-khì', mean: '發怒、震怒', ex: '上帝的受氣常佇伊的頂面。（約 3:36）' },
-            { han: '著', poj: 'tio̍h', mean: '應當、必須、就', ex: '上帝講：「著有光」，就按呢有光。（創 1:3）' },
-            { han: '攏', poj: 'lóng', mean: '都、全部', ex: '上帝看伊所創造的，攏真好。（創 1:31）' },
-            { han: '及', poj: 'kap', mean: '和、與、同', ex: '上帝創造天及地。（創 1:1）' },
-            { han: '互', poj: 'hō͘', mean: '給、讓、使', ex: '上帝賜福互𪜶。（創 1:28）' },
-            { han: '通', poj: 'thang', mean: '可以、能夠', ex: '好通分日及冥。（創 1:14）' }
+            { han: '源起頭', poj: 'Goân-khí-thâu', mean: '起初、太初', ex: '源起頭，上帝創造天及地。（創 1:1）', exPoj: 'Goân-khí-thâu, Siōng-tè chhòng-chō thiⁿ kap tōe.' },
+            { han: '實實在在', poj: 'si̍t-si̍t chāi-chāi', mean: '實實在在、誠實地', ex: '我實實在在對你講，人若無閣再生。（約 3:3）', exPoj: 'Góa si̍t-si̍t chāi-chāi tùi lí kóng, lâng nā bô koh chài-siⁿ.' },
+            { han: '佇啲', poj: 'tī-teh', mean: '正在、處於…之中', ex: '上帝的神運行佇啲水面上。（創 1:2）', exPoj: 'Siōng-tè ê Sîn ūn-hêng tī-teh chúi-bīn siōng.' },
+            { han: '佇', poj: 'tī', mean: '在、於', ex: '太初有道，道佇上帝遐。（約 1:1）', exPoj: 'Thài-chho͘ ū Tō, Tō tī Siōng-tè hia.' },
+            { han: '伊', poj: 'i', mean: '他、她、它（第三人稱單數）', ex: '萬物攏是對伊造的。（約 1:3）', exPoj: 'Bān-bu̍t lóng sī tùi I chō ê.' },
+            { han: '𪜶', poj: 'in', mean: '他們（第三人稱複數）', ex: '上帝賜福互𪜶。（創 1:28）', exPoj: 'Siōng-tè sù-hok hō͘ in.' },
+            { han: '閣再生', poj: 'koh chài-siⁿ', mean: '重生、再一次生', ex: '人若無閣再生，就袂當看見上帝的國。（約 3:3）', exPoj: 'Lâng nā bô koh chài-siⁿ, chiū bē-tàng khòaⁿ-kìⁿ Siōng-tè ê kok.' },
+            { han: '閣', poj: 'koh', mean: '又、再、而且', ex: '上帝講：「著有光」，就按呢有光。（創 1:3）', exPoj: 'Siōng-tè kóng: Tio̍h ū kng, chiū án-ne ū kng.' },
+            { han: '永活', poj: 'éng-oa̍h', mean: '永生、永遠的生命', ex: '互見若信伊的人袂沉淪，反轉得著永活。（約 3:16）', exPoj: 'Hō͘ kiàn-nā sìn I ê lâng bē tîm-lûn, hoán-tńg tit-tio̍h éng-oa̍h.' },
+            { han: '活命', poj: 'oa̍h-miā', mean: '生命', ex: '活命佇伊內面，這活命就是人的光。（約 1:4）', exPoj: 'Oa̍h-miā tī I lāi-bīn, chit ê oa̍h-miā chiū-sī lâng ê kng.' },
+            { han: '見若', poj: 'kiàn-nā', mean: '凡、凡是、所有', ex: '見若信伊的人攏得著永活。（約 3:15）', exPoj: 'Kiàn-nā sìn I ê lâng lóng tit-tio̍h éng-oa̍h.' },
+            { han: '反轉', poj: 'hoán-tńg', mean: '反而、倒不如', ex: '袂沉淪，反轉得著永活。（約 3:16）', exPoj: 'Bē tîm-lûn, hoán-tńg tit-tio̍h éng-oa̍h.' },
+            { han: '袂', poj: 'bē', mean: '不會、不能', ex: '人若無閣再生，就袂當看見上帝的國。（約 3:3）', exPoj: 'Lâng nā bô koh chài-siⁿ, chiū bē-tàng khòaⁿ-kìⁿ Siōng-tè ê kok.' },
+            { han: '愛疼', poj: 'thiàⁿ-thàng', mean: '慈愛、關愛、疼惜', ex: '上帝按呢愛疼世間人。（約 3:16）', exPoj: 'Siōng-tè án-ne thiàⁿ-thàng sè-kan lâng.' },
+            { han: '冥時', poj: 'mî-sî', mean: '夜間、晚上', ex: '伊佇冥時來見耶穌。（約 3:2）', exPoj: 'I tī mî-sî lâi kìⁿ Iâ-so͘.' },
+            { han: '暗頭', poj: 'àm-thâu', mean: '傍晚、晚上', ex: '有暗頭，有早起，這是頭一日。（創 1:5）', exPoj: 'Ū àm-thâu, ū chá-khí, che sī thâu chi̍t ji̍t.' },
+            { han: '早起', poj: 'chá-khí', mean: '早晨、早上', ex: '有暗頭，有早起，這是頭一日。（創 1:5）', exPoj: 'Ū àm-thâu, ū chá-khí, che sī thâu chi̍t ji̍t.' },
+            { han: '烏暗', poj: 'o͘-àm', mean: '黑暗', ex: '烏暗蓋佇深淵頂面。（創 1:2）', exPoj: 'O͘-àm kàm tī chhim-ian téng-bīn.' },
+            { han: '穹蒼', poj: 'kiong-chhong', mean: '天空、蒼穹', ex: '水的中間著有穹蒼，來分開水及水。（創 1:6）', exPoj: 'Chúi ê tiong-kan tio̍h ū kiong-chhong, lâi pun-khui chúi kap chúi.' },
+            { han: '猶未', poj: 'iáu-bē', mean: '還沒有、尚未', ex: '地猶未成形、空虛。（創 1:2）', exPoj: 'Tōe iáu-bē chiâⁿ-hêng, khang-hu.' },
+            { han: '精牲', poj: 'cheng-seⁿ', mean: '牲畜、家畜', ex: '地著生有活命的物，精牲、蟲豸、地上的野獸。（創 1:24）', exPoj: 'Tōe tio̍h siⁿ ū oa̍h-miā ê mi̍h, cheng-seⁿ, thâng-thōa, tōe-siōng ê iá-siù.' },
+            { han: '蟲豸', poj: 'thâng-thōa', mean: '昆蟲、爬蟲類', ex: '及地上一切的蟲豸，各照伊的種類。（創 1:25）', exPoj: 'Kap tōe-siōng it-chhè ê thâng-thōa, kok chiàu i ê chéng-lūi.' },
+            { han: '家己', poj: 'ka-kī', mean: '自己', ex: '上帝就照家己的形像來創造人。（創 1:27）', exPoj: 'Siōng-tè chiū chiàu ka-kī ê hêng-siōng lâi chhòng-chō lâng.' },
+            { han: '啥物', poj: 'siáⁿ-mih', mean: '什麼', ex: '這通是啥物意思？（可 1:27）', exPoj: 'Che thang sī siáⁿ-mih ì-sù?' },
+            { han: '按怎', poj: 'án-chóaⁿ', mean: '怎麼、如何', ex: '人已經老，按怎通閣再生？（約 3:4）', exPoj: 'Lâng í-keng lāu, án-chóaⁿ thang koh chài-siⁿ?' },
+            { han: '按呢', poj: 'án-ne', mean: '這樣、如此', ex: '上帝按呢愛疼世間人。（約 3:16）', exPoj: 'Siōng-tè án-ne thiàⁿ-thàng sè-kan lâng.' },
+            { han: '受氣', poj: 'siū-khì', mean: '發怒、震怒', ex: '上帝的受氣常佇伊的頂面。（約 3:36）', exPoj: 'Siōng-tè ê siū-khì siông tī i ê téng-bīn.' },
+            { han: '著', poj: 'tio̍h', mean: '應當、必須、就', ex: '上帝講：「著有光」，就按呢有光。（創 1:3）', exPoj: 'Siōng-tè kóng: Tio̍h ū kng, chiū án-ne ū kng.' },
+            { han: '攏', poj: 'lóng', mean: '都、全部', ex: '上帝看伊所創造的，攏真好。（創 1:31）', exPoj: 'Siōng-tè khòaⁿ i só͘ chhòng-chō ê, lóng chin hó.' },
+            { han: '及', poj: 'kap', mean: '和、與、同', ex: '上帝創造天及地。（創 1:1）', exPoj: 'Siōng-tè chhòng-chō thiⁿ kap tōe.' },
+            { han: '互', poj: 'hō͘', mean: '給、讓、使', ex: '上帝賜福互𪜶。（創 1:28）', exPoj: 'Siōng-tè sù-hok hō͘ in.' },
+            { han: '通', poj: 'thang', mean: '可以、能夠', ex: '好通分日及冥。（創 1:14）', exPoj: 'Hó thang pun ji̍t kap mî.' }
         ];
 
         /**
@@ -808,13 +826,13 @@
             layoutMode: 'verse', // 'verse' (單節分行) | 'paragraph' (段落連貫)
             showVerseNum: true,
             inlineDict: true,    // 行內台語字詞「即點即查」輔助開關
+            autoSpeakWord: true, // 點擊字詞提示時自動發音
             selectedSec: null,   // 目前點選的經節號碼
             highlights: JSON.parse(localStorage.getItem('taigi_bible_highlights') || '{}'),
             bookmarks: JSON.parse(localStorage.getItem('taigi_bible_bookmarks') || '[]'),
             notes: JSON.parse(localStorage.getItem('taigi_bible_notes') || '{}'),
             readChapters: JSON.parse(localStorage.getItem('taigi_bible_read_chapters') || '{}'),
             audioRate: 1.0,
-            isPlayingChapter: false,
             playingSec: null,
             activePopoverWord: null,
             shareCardTheme: 'warm',
@@ -845,6 +863,7 @@
             if (savedPrefs.layoutMode) state.layoutMode = savedPrefs.layoutMode;
             if (typeof savedPrefs.showVerseNum === 'boolean') state.showVerseNum = savedPrefs.showVerseNum;
             if (typeof savedPrefs.inlineDict === 'boolean') state.inlineDict = savedPrefs.inlineDict;
+            if (typeof savedPrefs.autoSpeakWord === 'boolean') state.autoSpeakWord = savedPrefs.autoSpeakWord;
             if (savedPrefs.parallelVersion) state.parallelVersion = savedPrefs.parallelVersion;
 
             document.getElementById('parallelSelect').value = state.parallelVersion;
@@ -1266,7 +1285,9 @@
         /**
          * ================= 功能 A：道地台語語音朗讀器 (排除華語，優先使用台語合成引擎) =================
          */
-        let currentTaigiAudio = null;
+        const ttsAudio = new Audio();
+        ttsAudio.preload = 'auto';
+        let ttsToken = 0;
 
         // 預先載入瀏覽器語音清單，避免首次點擊時 voices 為空
         if ('speechSynthesis' in window) {
@@ -1312,61 +1333,84 @@
             playOnlineTaigiTTS(text, tailoHint, onEndCallback);
         }
 
+        // 白話字(POJ) → 台羅(Tâi-lô)：語音服務對台羅聲調標記最精準
+        function pojToTailo(t) {
+            let r = (t || '').normalize('NFD');
+            r = r.replace(/(o)([\u0300-\u030d]*)\u0358/gi, '$1$2o');   // o͘ → oo
+            r = r.replace(/\u207f/g, 'nn').replace(/\u1d3a/g, 'nn');       // ⁿ → nn
+            r = r.replace(/chh/gi, m => m[0] === 'C' ? 'Tsh' : 'tsh').replace(/ch/gi, m => m[0] === 'C' ? 'Ts' : 'ts');
+            r = r.replace(/([oO])([\u0300-\u030d]+)e/g, '$1e$2');          // oe 的聲調移到 e
+            r = r.replace(/o(?=[\u0300-\u030d]*[ae])/g, 'u').replace(/O(?=[\u0300-\u030d]*[ae])/g, 'U');
+            r = r.replace(/e([\u0300-\u030d]*)(ng|k)/g, 'i$1$2');
+            return r.normalize('NFC');
+        }
+
         function playOnlineTaigiTTS(hanText, tailoHint = '', onEndCallback = null) {
-            // 若有提供白話字/台羅拼音（例如「源起頭」->「Goân-khí-thâu」），優先送出拼音以獲得最準確的台語聲調
-            const queryText = (tailoHint && tailoHint.trim()) ? tailoHint.split('/')[0].trim() : hanText;
-            const encoded = encodeURIComponent(queryText);
+            const poj = (tailoHint && tailoHint.trim()) ? tailoHint.split('/')[0].trim() : '';
+            const enc = encodeURIComponent;
+            const ttsUrls = [];
 
-            // 備援台語 TTS 音訊串流來源（意傳科技 / 臺灣言語工具公開台語語音服務）
-            const ttsUrls = [
-                `https://hapsing.ithuan.tw/bangtsam?taibun=${encoded}`,
-                `https://tts001.iptcloud.net:8804/display?text0=${encoded}&lang=tw`
-            ];
+            // 單詞或有提供白話字拼音時，優先以台羅拼音發音（避免破音字與變調誤差）
+            if (poj) {
+                ttsUrls.push(`https://hapsing.ithuan.tw/bangtsam?taibun=${enc(pojToTailo(poj))}`);
+            }
+            ttsUrls.push(`https://hapsing.ithuan.tw/bangtsam?taibun=${enc(hanText)}`);
+            ttsUrls.push(`https://tts001.iptcloud.net:8804/display?text0=${enc(hanText)}&lang=tw`);
 
+            const myToken = ++ttsToken;
             let idx = 0;
-            const tryNextSource = () => {
+            let settled = false;
+            let timer = null;
+
+            const finish = (ok) => {
+                if (settled || myToken !== ttsToken) return;
+                settled = true;
+                clearTimeout(timer);
+                ttsAudio.onended = ttsAudio.onerror = ttsAudio.onplaying = null;
+                if (!ok) {
+                    showToast('台語語音載入失敗，請檢查網路後再試');
+                    state.playingSec = null;
+                    renderVerses();
+                }
+                if (onEndCallback) onEndCallback();
+            };
+
+            const tryNext = () => {
+                if (settled || myToken !== ttsToken) return;
+                clearTimeout(timer);
                 if (idx >= ttsUrls.length) {
-                    showToast('目前裝置無內建台語語音包，且線上台語語音服務暫時無法連線');
-                    if (onEndCallback) onEndCallback();
+                    finish(false);
                     return;
                 }
+                const url = ttsUrls[idx++];
+                ttsAudio.onended = () => finish(true);
+                ttsAudio.onerror = () => tryNext();
+                ttsAudio.onplaying = () => clearTimeout(timer);
+                // 7 秒內沒開始播放就自動切換下一個備援來源
+                timer = setTimeout(() => {
+                    if (ttsAudio.paused || ttsAudio.currentTime === 0) tryNext();
+                }, 7000);
 
-                const audio = new Audio(ttsUrls[idx]);
-                audio.playbackRate = state.audioRate;
-                currentTaigiAudio = audio;
-
-                audio.onended = () => {
-                    currentTaigiAudio = null;
-                    if (onEndCallback) onEndCallback();
-                };
-                audio.onerror = () => {
-                    idx++;
-                    tryNextSource();
-                };
-
-                const playPromise = audio.play();
-                if (playPromise !== undefined) {
-                    playPromise.catch(() => {
-                        idx++;
-                        tryNextSource();
-                    });
+                ttsAudio.src = url;
+                ttsAudio.playbackRate = state.audioRate || 1;
+                const p = ttsAudio.play();
+                if (p && p.catch) {
+                    p.catch(() => tryNext());
                 }
             };
 
-            tryNextSource();
+            tryNext();
         }
 
         function stopCurrentAudioOnly() {
+            ttsToken++;
             if ('speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
             }
-            if (currentTaigiAudio) {
-                try {
-                    currentTaigiAudio.pause();
-                    currentTaigiAudio.currentTime = 0;
-                } catch (e) {}
-                currentTaigiAudio = null;
-            }
+            try {
+                ttsAudio.onended = ttsAudio.onerror = ttsAudio.onplaying = null;
+                ttsAudio.pause();
+            } catch (e) {}
         }
 
         function speakSelectedVerse() {
@@ -1382,56 +1426,10 @@
             }, verseObj.poj || '');
         }
 
-        function toggleChapterAudio() {
-            if (state.isPlayingChapter) {
-                stopSpeech();
-                return;
-            }
-            if (!state.verses || state.verses.length === 0) return;
-            state.isPlayingChapter = true;
-            updateChapterAudioBtnUI();
-            const startIdx = state.selectedSec ? Math.max(0, state.verses.findIndex(v => v.sec === state.selectedSec)) : 0;
-            playVerseSequence(startIdx);
-        }
-
-        function playVerseSequence(index) {
-            if (!state.isPlayingChapter || index >= state.verses.length) {
-                stopSpeech();
-                return;
-            }
-            const v = state.verses[index];
-            state.playingSec = v.sec;
-            renderVerses();
-            const rowEl = document.getElementById(`verse-row-${v.sec}`);
-            if (rowEl) {
-                rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            speakText(v.han, () => {
-                if (state.isPlayingChapter) {
-                    playVerseSequence(index + 1);
-                }
-            }, v.poj || '');
-        }
-
         function stopSpeech() {
             stopCurrentAudioOnly();
-            state.isPlayingChapter = false;
             state.playingSec = null;
-            updateChapterAudioBtnUI();
             renderVerses();
-        }
-
-        function updateChapterAudioBtnUI() {
-            const label = document.getElementById('chapterAudioLabel');
-            const btn = document.getElementById('chapterAudioBtn');
-            if (!label || !btn) return;
-            if (state.isPlayingChapter) {
-                label.textContent = '停止朗讀';
-                btn.classList.add('bg-paper-accent', 'text-white', 'dark:bg-night-accent');
-            } else {
-                label.textContent = '整章朗讀';
-                btn.classList.remove('bg-paper-accent', 'text-white', 'dark:bg-night-accent');
-            }
         }
 
         function cycleAudioRate() {
@@ -1444,7 +1442,7 @@
         }
 
         /**
-         * ================= 功能 B：行內台語字詞「即點即查」氣泡卡片 =================
+         * ================= 功能 B：行內台語字詞「即點即查」氣泡卡片（支援自動與手動台語發音） =================
          */
         function toggleInlineDict() {
             state.inlineDict = !state.inlineDict;
@@ -1454,10 +1452,27 @@
             showToast(state.inlineDict ? '已開啟台語字詞即點即查底線' : '已關閉字詞底線提示');
         }
 
+        function toggleAutoSpeakWord() {
+            state.autoSpeakWord = !state.autoSpeakWord;
+            savePrefs();
+            applyTypographyStyles();
+            showToast(state.autoSpeakWord ? '點擊提示詞時將自動台語發音' : '已關閉點字自動發音（可手動點擊喇叭）');
+        }
+
+        let activeWordSpanEl = null;
+
         function openWordPopover(event, wordHan) {
             event.stopPropagation();
             const item = TAIGI_DICTIONARY.find(d => d.han === wordHan);
             if (!item) return;
+
+            if (activeWordSpanEl) {
+                activeWordSpanEl.classList.remove('active-word');
+            }
+            activeWordSpanEl = event.currentTarget || event.target;
+            if (activeWordSpanEl) {
+                activeWordSpanEl.classList.add('active-word');
+            }
 
             state.activePopoverWord = item;
             document.getElementById('popHan').textContent = item.han;
@@ -1468,28 +1483,65 @@
             const pop = document.getElementById('wordPopover');
             pop.classList.remove('hidden');
 
-            const rect = event.target.getBoundingClientRect();
-            const popWidth = 288;
+            const rect = activeWordSpanEl.getBoundingClientRect();
+            const popWidth = 320;
             let left = rect.left + rect.width / 2 - popWidth / 2;
             left = Math.max(12, Math.min(left, window.innerWidth - popWidth - 12));
             let top = rect.bottom + 8;
-            if (top + 170 > window.innerHeight) {
-                top = Math.max(12, rect.top - 165);
+            if (top + 185 > window.innerHeight) {
+                top = Math.max(12, rect.top - 175);
             }
             pop.style.left = `${left}px`;
             pop.style.top = `${top}px`;
+
+            // 點擊提示詞時，若已開啟「點字自動發音」，立即在這次點擊手勢內發出台語讀音
+            if (state.autoSpeakWord) {
+                speakPopoverWord();
+            }
         }
 
         function closeWordPopover() {
+            if (activeWordSpanEl) {
+                activeWordSpanEl.classList.remove('active-word');
+                activeWordSpanEl = null;
+            }
             const pop = document.getElementById('wordPopover');
             if (pop) pop.classList.add('hidden');
             state.activePopoverWord = null;
         }
 
+        function setPopoverAudioLoading(isLoading) {
+            const lbl = document.getElementById('popAudioLabel');
+            const btn = document.getElementById('popAudioBtn');
+            if (!lbl || !btn) return;
+            if (isLoading) {
+                lbl.textContent = '發音中…';
+                btn.classList.add('animate-pulse');
+            } else {
+                lbl.textContent = '台語發音';
+                btn.classList.remove('animate-pulse');
+            }
+        }
+
         function speakPopoverWord() {
             if (!state.activePopoverWord) return;
-            // 同時傳入台語漢字與白話字拼音，確保發出純正台語讀音而非華語
-            speakText(state.activePopoverWord.han, null, state.activePopoverWord.poj);
+            setPopoverAudioLoading(true);
+            speakText(state.activePopoverWord.han, () => {
+                setPopoverAudioLoading(false);
+            }, state.activePopoverWord.poj);
+        }
+
+        function speakPopoverExample() {
+            if (!state.activePopoverWord) return;
+            const cleanEx = state.activePopoverWord.ex.replace(/（[^）]+）/g, '').trim();
+            setPopoverAudioLoading(true);
+            speakText(cleanEx, () => {
+                setPopoverAudioLoading(false);
+            }, state.activePopoverWord.exPoj || '');
+        }
+
+        function speakDictItem(han, poj) {
+            speakText(han, null, poj);
         }
 
         /**
@@ -1978,6 +2030,7 @@
                 layoutMode: state.layoutMode,
                 showVerseNum: state.showVerseNum,
                 inlineDict: state.inlineDict,
+                autoSpeakWord: state.autoSpeakWord,
                 parallelVersion: state.parallelVersion
             }));
         }
@@ -2004,7 +2057,9 @@
             document.getElementById('toggleLayoutBtn').textContent = state.layoutMode === 'verse' ? '排版：單節分行' : '排版：段落連貫';
             document.getElementById('toggleVerseNumBtn').textContent = `節數：${state.showVerseNum ? '開' : '關'}`;
             const inlineBtn = document.getElementById('toggleInlineDictBtn');
-            if (inlineBtn) inlineBtn.textContent = `即點即查字詞：${state.inlineDict ? '開' : '關'}`;
+            if (inlineBtn) inlineBtn.textContent = `即點即查：${state.inlineDict ? '開' : '關'}`;
+            const autoSpeakBtn = document.getElementById('toggleAutoSpeakWordBtn');
+            if (autoSpeakBtn) autoSpeakBtn.textContent = `點字自動發音：${state.autoSpeakWord ? '開' : '關'}`;
             const headerInlineBtn = document.getElementById('headerInlineDictBtn');
             if (headerInlineBtn) headerInlineBtn.textContent = `字詞提示：${state.inlineDict ? '開' : '關'}`;
         }
@@ -2198,7 +2253,7 @@
         }
 
         /**
-         * 7. 台語漢字小辭典渲染
+         * 7. 台語漢字小辭典渲染（每則詞彙皆附台語發音按鈕）
          */
         function renderDictionary(keyword = '') {
             const container = document.getElementById('dictListContainer');
@@ -2209,12 +2264,16 @@
 
             container.innerHTML = filtered.map(item => `
                 <div class="p-3.5 rounded-2xl bg-paper-card/70 dark:bg-night-card/70 border border-paper-border dark:border-night-border">
-                    <div class="flex items-baseline justify-between gap-2 mb-1">
-                        <div class="flex items-baseline gap-2.5">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <div class="flex items-baseline flex-wrap gap-2">
                             <span class="font-serif text-lg font-bold text-paper-accent dark:text-night-accent">${item.han}</span>
                             <span class="text-xs font-mono px-2 py-0.5 rounded bg-paper-bg dark:bg-night-bg text-paper-muted dark:text-night-muted">${item.poj}</span>
+                            <span class="text-xs font-medium text-paper-sage dark:text-night-sage">${item.mean}</span>
                         </div>
-                        <span class="text-xs font-medium text-paper-sage dark:text-night-sage">${item.mean}</span>
+                        <button onclick="speakDictItem('${item.han}', '${item.poj}')" title="聆聽台語發音" class="shrink-0 px-2.5 py-1 rounded-xl bg-paper-accent/10 dark:bg-night-accent/15 text-paper-accent dark:text-night-accent hover:bg-paper-accent hover:text-white transition flex items-center gap-1 text-xs font-medium">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                            <span>發音</span>
+                        </button>
                     </div>
                     <p class="text-xs text-paper-muted dark:text-night-muted font-serif mt-1">例句：${item.ex}</p>
                 </div>
@@ -2265,7 +2324,6 @@
                 }
             });
         });
-
 
         // 鍵盤彈出時，讓搜尋視窗隨可視範圍縮放，維持單一畫面
         if (window.visualViewport) {
